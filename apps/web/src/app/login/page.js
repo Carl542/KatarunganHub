@@ -22,6 +22,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     console.log("%c🔒 [KATARUNGANHUB VERIFICATION]: NEW LOGIN PAGE LOADED (VERSION 2.0.0) - ROLE DROPDOWN IS REMOVED!", "color: #0038a8; font-size: 14px; font-weight: bold;");
+    // Wake free-tier services before submit without blocking the login screen.
+    const supabase = createClient({ rememberMe: true });
+    supabase.auth.getSession().catch(() => {});
+
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (apiUrl) {
+      fetch(`${apiUrl}/health`, { cache: "no-store" }).catch(() => {});
+    }
   }, []);
 
   async function handleSubmit(e) {
@@ -30,7 +38,13 @@ export default function LoginPage() {
     setLoading(true);
 
     const supabase = createClient({ rememberMe });
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+    let signInError;
+
+    try {
+      ({ error: signInError } = await supabase.auth.signInWithPassword({ email, password }));
+    } catch {
+      signInError = new Error("The server is still waking up. Please wait a moment and try again.");
+    }
 
     setLoading(false);
 

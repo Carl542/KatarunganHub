@@ -8,14 +8,24 @@ export async function apiFetch(path, options = {}) {
 
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
 
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${path}`, {
+  const request = () => fetch(`${process.env.NEXT_PUBLIC_API_URL}${path}`, {
     ...options,
+    signal: options.signal || AbortSignal.timeout(15000),
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
       ...options.headers,
     },
   });
+
+  let res;
+  try {
+    res = await request();
+  } catch (error) {
+    if ((options.method || "GET").toUpperCase() !== "GET") throw error;
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    res = await request();
+  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

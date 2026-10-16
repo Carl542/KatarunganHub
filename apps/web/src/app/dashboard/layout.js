@@ -4,7 +4,13 @@ import DashboardShell from "@/components/DashboardShell";
 
 async function getBarangayName() {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/settings/public`, { cache: "no-store" });
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!apiUrl) return null;
+
+    const res = await fetch(`${apiUrl}/settings/public`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return data.barangay_name || null;

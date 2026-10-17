@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import Icon from "./Icon";
 import BrandMark from "./BrandMark";
-import KatarunganAIChatbot from "./KatarunganAIChatbot";
 import { ROLES, NAV_BY_ROLE } from "@/lib/roles";
+
+const KatarunganAIChatbot = dynamic(() => import("./KatarunganAIChatbot"), {
+  ssr: false,
+});
 
 function initialsFor(fullName) {
   return (fullName || "")
@@ -18,15 +22,11 @@ function initialsFor(fullName) {
     .toUpperCase();
 }
 
-export default function DashboardShell({ role, fullName, barangayName, children }) {
+export default function DashboardShell({ role, fullName, barangayName, today, children }) {
   const pathname = usePathname();
   const router = useRouter();
   const navItems = NAV_BY_ROLE[role] || [];
-  const [today, setToday] = useState("");
-
-  useEffect(() => {
-    setToday(new Date().toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
-  }, []);
+  const [assistantLoaded, setAssistantLoaded] = useState(false);
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -107,7 +107,24 @@ export default function DashboardShell({ role, fullName, barangayName, children 
           {children}
         </main>
       </div>
-      <KatarunganAIChatbot />
+      {assistantLoaded ? (
+        <KatarunganAIChatbot initialOpen />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAssistantLoaded(true)}
+          aria-label="Open KatarunganAI Legal Assistant"
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 bg-[#0b2545] text-white rounded-full px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-xl hover:scale-105 transition-transform flex items-center gap-2.5 sm:gap-3 border border-white/25 print:hidden"
+        >
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/15 border border-white/30 flex items-center justify-center shrink-0">
+            <BrandMark size={20} />
+          </span>
+          <span className="flex flex-col items-start text-left">
+            <span className="text-xs sm:text-sm font-bold tracking-tight text-white font-display">KatarunganAI</span>
+            <span className="text-[10px] sm:text-[11px] text-blue-100/90 font-medium">R.A. 7160 Legal Assistant</span>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

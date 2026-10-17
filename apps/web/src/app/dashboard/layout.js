@@ -24,9 +24,16 @@ export default async function DashboardLayout({ children }) {
   if (!profile) redirect("/login");
 
   const barangayName = await getBarangayName();
+  const today = new Intl.DateTimeFormat("en-PH", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Manila",
+  }).format(new Date());
 
   return (
-    <DashboardShell role={profile.role} fullName={profile.full_name} barangayName={barangayName}>
+    <DashboardShell role={profile.role} fullName={profile.full_name} barangayName={barangayName} today={today}>
       {children}
     </DashboardShell>
   );

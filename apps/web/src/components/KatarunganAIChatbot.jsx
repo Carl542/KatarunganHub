@@ -71,8 +71,8 @@ function formatFormattedText(text) {
   });
 }
 
-export default function KatarunganAIChatbot() {
-  const [isOpen, setIsOpen] = useState(false);
+export default function KatarunganAIChatbot({ initialOpen = false }) {
+  const [isOpen, setIsOpen] = useState(initialOpen);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [isTyping, setIsTyping] = useState(false);

@@ -19,6 +19,16 @@ export default async function DashboardPage() {
   const isCaseStaff = CASE_STAFF_ROLES.includes(profile.role);
   const isCitizen = CITIZEN_ROLES.includes(profile.role);
 
+  if (profile.role === "secretary") {
+    return (
+      <>
+        <h1 className="mb-1 font-display text-2xl font-semibold sm:text-3xl">Secretary Dashboard</h1>
+        <p className="mb-4 max-w-prose text-foreground-muted">Register complaints, coordinate hearings, and track barangay case progress.</p>
+        <CaseOverview secretary />
+      </>
+    );
+  }
+
   return (
     <>
       {!isCitizen && (

@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/apiClient";
-import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import DonutChart from "@/components/DonutChart";
 import CaseBreakdownChart from "@/components/CaseBreakdownChart";
 import StatCard from "@/components/StatCard";
 import Icon from "@/components/Icon";
 import { tooltipStyle, lineCursorStroke } from "@/lib/chartTheme";
+import SecretaryOverview from "./SecretaryOverview";
 
 const MEDIATION_PERIOD_DAYS = 15; // Katarungang Pambarangay statutory mediation period (RA 7160 Sec. 410)
 
@@ -30,8 +30,7 @@ function lastNMonths(n) {
   return out;
 }
 
-export default function CaseOverview() {
-  const profile = useCurrentProfile();
+export default function CaseOverview({ secretary = false }) {
   const [cases, setCases] = useState(null);
   const [upcoming, setUpcoming] = useState([]);
   const [error, setError] = useState("");
@@ -53,7 +52,7 @@ export default function CaseOverview() {
     fetchOverview();
   }, []);
 
-  if (loading) return <p className="text-foreground-muted">Loading overview…</p>;
+  if (loading) return <p role={secretary ? "status" : undefined} className="text-foreground-muted">Loading overview…</p>;
   if (error)
     return (
       <div className="bg-rose-50 border border-rose-200 rounded-md p-6 max-w-xl my-4 flex flex-col gap-3">
@@ -111,7 +110,9 @@ export default function CaseOverview() {
     .slice(0, 5);
 
   const recentCases = [...cases].sort((a, b) => new Date(b.filed_at) - new Date(a.filed_at)).slice(0, 5);
-  const isSecretary = profile?.role === "secretary";
+  if (secretary) {
+    return <SecretaryOverview total={cases.length} {...{ pending, inProgress, resolved, byStatus, perMonth, recentCases, upcoming, priority }} />;
+  }
 
   return (
     <div>
@@ -121,15 +122,6 @@ export default function CaseOverview() {
           <p className="text-xs text-foreground-muted">Shortcuts for case registration, scheduling, and management.</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          {isSecretary && (
-            <Link
-              href="/dashboard/cases/register"
-              className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-10 px-4 py-2 text-sm font-medium flex items-center gap-2"
-            >
-              <Icon name="file-text" className="w-4 h-4" />
-              + Register New Case
-            </Link>
-          )}
           <Link
             href="/dashboard/schedules"
             className="border border-border bg-white text-foreground rounded-sm hover:bg-muted transition-colors min-h-10 px-4 py-2 text-sm font-medium flex items-center gap-2"

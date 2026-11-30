@@ -1,4 +1,6 @@
 .directory { display: grid; gap: 16px; container-type: inline-size; }
+/* Route navigation can focus main; keep its outline from appearing below the header. */
+:global(.admin-main):has(.directory):focus-visible { outline: none; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
 .search { position: relative; flex: 0 1 320px; min-width: 0; color: var(--color-foreground-muted); }
 .search svg { position: absolute; inset-inline-start: 12px; top: 50%; translate: 0 -50%; pointer-events: none; }
@@ -42,4 +44,9 @@
   .table tbody :is(th, td) { padding: 4px; border-bottom: 0; }
   .table tbody th { grid-column: 1 / -1; margin-bottom: 4px; }
   .mobileLabel { display: block; margin-bottom: 2px; color: var(--color-foreground-muted); font-size: .75rem; }
+}
+@media (max-height: 520px) {
+  :global(.admin-portal):has(.directory) :global(.admin-sign-out) {
+    padding-block: 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
 }

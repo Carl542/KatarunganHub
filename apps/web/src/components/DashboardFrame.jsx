@@ -6,12 +6,12 @@ import BrandMark from "./BrandMark";
 import Icon from "./Icon";
 import "./admin-portal.css";
 
-const ADMIN_NAV_ICONS = {
+const NAV_ICONS = {
   "/dashboard/lupon-members": "user-check",
   "/dashboard/reports": "file-text",
 };
 
-function AdminNavigation({ navItems, pathname, barangayName, collapsed, onClose, onSignOut }) {
+function DashboardNavigation({ navItems, pathname, activePath, barangayName, collapsed, onClose, onSignOut }) {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
 
@@ -49,12 +49,12 @@ function AdminNavigation({ navItems, pathname, barangayName, collapsed, onClose,
             key={path}
             href={path}
             className="admin-button admin-button-sidebar admin-nav-link"
-            aria-current={pathname === path ? "page" : undefined}
+            aria-current={activePath === path ? (pathname === path ? "page" : "location") : undefined}
             aria-label={collapsed ? label : undefined}
             title={collapsed ? label : undefined}
             onNavigate={onClose}
           >
-            <Icon name={ADMIN_NAV_ICONS[path] || icon} />
+            <Icon name={NAV_ICONS[path] || icon} />
             {!collapsed && <span>{label}</span>}
           </Link>
         ))}
@@ -70,15 +70,23 @@ function AdminNavigation({ navItems, pathname, barangayName, collapsed, onClose,
   );
 }
 
-export default function AdminShell({ navItems, pathname, fullName, initials, roleLabel, barangayName, today, onSignOut, assistant, children }) {
+function currentNavItem(navItems, pathname) {
+  return navItems.reduce((best, item) => {
+    const matches = pathname === item.path || (item.path !== "/dashboard" && pathname.startsWith(`${item.path}/`));
+    return matches && (!best || item.path.length > best.path.length) ? item : best;
+  }, null);
+}
+
+export default function DashboardFrame({ navItems, pathname, fullName, initials, roleLabel, barangayName, today, onSignOut, assistant, children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toggleHintDismissed, setToggleHintDismissed] = useState(false);
   const portal = useRef(null);
   const drawer = useRef(null);
   const desktopToggle = useRef(null);
-  const currentPage = navItems.find(({ path }) => path === pathname)?.label || "Dashboard";
-  const navigation = { navItems, pathname, barangayName, onSignOut };
+  const activeItem = currentNavItem(navItems, pathname);
+  const currentPage = activeItem?.label ?? (pathname.startsWith("/dashboard/cases/") ? "Case Details" : "Dashboard");
+  const navigation = { navItems, pathname, activePath: activeItem?.path, barangayName, onSignOut };
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
   useEffect(() => {
@@ -134,7 +142,7 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
     <div ref={portal} className="admin-portal" data-sidebar-collapsed={collapsed}>
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <aside id="admin-desktop-navigation" className="admin-desktop-nav print:hidden">
-        <AdminNavigation {...navigation} collapsed={collapsed} />
+        <DashboardNavigation {...navigation} collapsed={collapsed} />
       </aside>
       <dialog
         id="admin-mobile-navigation"
@@ -144,7 +152,7 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
         onClose={() => setDrawerOpen(false)}
         onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}
       >
-        <AdminNavigation {...navigation} onClose={closeDrawer} />
+        <DashboardNavigation {...navigation} onClose={closeDrawer} />
       </dialog>
       <div className="admin-workspace">
         <header className="admin-header print:hidden">

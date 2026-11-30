@@ -24,9 +24,11 @@
   overscroll-behavior-y: contain;
 }
 .admin-main-inner {
+  min-width: 0;
   max-width: 100rem;
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
 }
 .admin-desktop-nav { display: none; }
 .admin-desktop-toggle { display: none; position: relative; flex: none; }
@@ -118,8 +120,8 @@
 .admin-button-sidebar:hover { background: #153364; color: white; }
 .admin-button-sidebar:focus-visible { outline-color: #f3ce72; outline-offset: -3px; }
 .admin-nav-link { position: relative; flex: 0 0 48px; }
-.admin-nav-link[aria-current="page"] { background: #1a3970; color: white; }
-.admin-nav-link[aria-current="page"]::before {
+.admin-nav-link:is([aria-current="page"], [aria-current="location"]) { background: #1a3970; color: white; }
+.admin-nav-link:is([aria-current="page"], [aria-current="location"])::before {
   content: "";
   position: absolute;
   inset-block: 8px;
@@ -166,6 +168,7 @@ body:has(.admin-drawer[open]) { overflow: hidden; }
 }
 .admin-header-leading { flex: 1; }
 .admin-breadcrumb { font-size: .875rem; font-weight: 600; }
+.admin-breadcrumb [aria-current] { min-width: 0; overflow-wrap: anywhere; }
 .admin-breadcrumb a { color: var(--color-primary); white-space: nowrap; }
 .admin-breadcrumb a:hover { text-decoration: underline; }
 .admin-header-date { display: none; color: var(--color-foreground-muted); font-size: .875rem; }

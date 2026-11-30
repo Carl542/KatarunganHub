@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
+import StaffNotificationHistory from "./StaffNotificationHistory";
 
 const STATUS_COLOR = {
   Sent: "text-accent",
@@ -171,6 +172,35 @@ export default function NotificationsPage() {
 
     return { recentNotifs: recent, earlierNotifs: earlier };
   }, [isCitizen, notifications]);
+
+  if (["admin", "secretary"].includes(profile?.role)) {
+    return (
+      <StaffNotificationHistory
+        query={query}
+        onQueryChange={setQuery}
+        filters={filters}
+        setFilters={setFilters}
+        channels={channels}
+        cases={cases}
+        counts={{ total, delivered, pending, failed, deliveredPct }}
+        loading={loading}
+        error={error}
+        rows={pageRows}
+        filteredCount={filtered.length}
+        pageStart={pageStart}
+        pageEnd={pageEnd}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        onPageSizeChange={setPageSize}
+        onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+        onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+        onReset={resetFilters}
+        onExport={exportCsv}
+      />
+    );
+  }
 
   if (loading) {
     return (

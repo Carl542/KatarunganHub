@@ -92,7 +92,7 @@
   container-type: inline-size;
 }
 .chart h2 { color: #0d2453; }
-.chart strong { color: #0f172a; font-weight: 600; }
+.chart strong { color: #0f172a; font-weight: 700; }
 .empty { margin-top: 10px; color: var(--color-foreground-muted); font-size: .875rem; }
 .typeChart { height: 158px; flex: 1 0 158px; margin-top: 2px; }
 
@@ -155,7 +155,7 @@
   align-items: center;
   min-width: 0;
   align-self: stretch;
-  margin-inline-end: calc(var(--count-width) * 1ch + 10px);
+  margin-inline-end: calc(var(--count-width) * 1ch + 12px);
   border-inline-start: 1px solid #94a3b8;
 }
 .barSpace strong { position: relative; flex: none; margin-inline-start: 5px; }
@@ -168,7 +168,7 @@
   stroke: #e2e8f0;
   stroke-dasharray: 4 3;
 }
-.bar { position: relative; flex: none; height: 14px; border-radius: 0 4px 4px 0; background: var(--color-primary); }
+.bar { position: relative; flex: none; height: 14px; border-radius: 0 4px 4px 0; }
 .barHint {
   position: absolute;
   z-index: 2;
@@ -194,12 +194,22 @@
 .horizontalAxis > span {
   grid-column: 2;
   position: relative;
-  margin-inline-end: calc(var(--count-width) * 1ch + 10px);
+  margin-inline-end: calc(var(--count-width) * 1ch + 12px);
   min-height: 22px;
   border-top: 1px solid #94a3b8;
   font-variant-numeric: tabular-nums;
 }
 .horizontalAxis > span > span { position: absolute; top: 3px; translate: -50% 0; white-space: nowrap; }
+.comparisonBars { gap: 6px; }
+.comparisonBars li { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 8px; }
+.comparisonCount { justify-self: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.comparisonBars .barSpace { grid-column: 1 / -1; margin-inline-end: 0; }
+.comparisonBars .barGrid { inset-block: 0; height: 100%; }
+.comparisonBars .bar { height: 12px; border-radius: 999px; }
+.comparisonAxis { grid-template-columns: minmax(0, 1fr); }
+.comparisonAxis > span { grid-column: 1; margin-inline-end: 0; }
+.comparisonAxis > span > span:first-child { translate: 0 0; }
+.comparisonAxis > span > span:last-child { translate: -100% 0; }
 .printHeading { display: none; }
 
 @container (min-width: 370px) {

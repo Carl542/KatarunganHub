@@ -272,10 +272,10 @@ export default function SettingsPage() {
           <div className={styles.layout}>
             <Card id="barangay-profile-heading" icon="building" title="Barangay Profile" description="Information displayed on official documents and the public case-tracking page.">
               <div className={styles.profileTop}>
-                <div className={styles.seal}>
+                <figure className={styles.seal}>
                   <Image src={seal} alt="Official barangay seal" width={112} height={112} unoptimized onError={() => setSeal(DEFAULT_SEAL)} />
-                  <p className="text-xs text-foreground-muted">Seal upload is unavailable.</p>
-                </div>
+                  <figcaption className="text-xs text-foreground-muted">Barangay seal (read-only)</figcaption>
+                </figure>
                 <div className={styles.fields}>
                   {profileField(...PROFILE_FIELDS[0], "text", true)}
                   {profileField(...PROFILE_FIELDS[1])}

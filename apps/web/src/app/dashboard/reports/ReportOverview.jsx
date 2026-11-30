@@ -18,6 +18,8 @@ const STATUS_COLORS = {
 };
 const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", High: "#c8102e" };
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
+const SECRETARY_CATEGORY_COLORS = ["#3f6b4b", "#aa791e", "#795d8b", "#397579", "#a45147", "#586c8a", "#806451", "#6b743e"];
+const PRIMARY_BLUE = "#0038a8";
 const TYPES = [["All", "All Types"], ["Lupon", "Lupon Cases"], ["Non-Lupon", "Non-Lupon Cases"]];
 const STATUSES = [["All", "All Statuses"], ...["New", "Active", "Under Mediation", "Under Conciliation", "Settled", "Closed"].map((value) => [value, value])];
 const numberFormat = new Intl.NumberFormat("en-PH");
@@ -164,7 +166,10 @@ function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLO
 }
 
 function CasesByType({ data, secretary }) {
-  const rows = chartRows(data, (name, index) => name === "Lupon" ? "#0038a8" : name === "Non-Lupon" ? "#c9a227" : CHART_COLORS[index % CHART_COLORS.length]);
+  const rows = chartRows(data, (name, index) => {
+    if (secretary || name === "Lupon") return PRIMARY_BLUE;
+    return name === "Non-Lupon" ? "#c9a227" : CHART_COLORS[index % CHART_COLORS.length];
+  });
   const axis = secretary ? integerAxis(rows.map(({ value }) => value)) : null;
   const tickSize = secretary ? 13 : 12;
   return (
@@ -190,9 +195,9 @@ function CasesByType({ data, secretary }) {
   );
 }
 
-function HorizontalBreakdown({ title, description, data, empty, showAxis = false, palette }) {
+function HorizontalBreakdown({ title, description, data, empty, showAxis = false, palette, colors }) {
   const [dismissedHint, setDismissedHint] = useState(null);
-  const rows = chartRows(data, (_, index) => palette?.[index % palette.length])
+  const rows = chartRows(data, (name, index) => colors?.[name] ?? palette?.[index % palette.length])
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "en-PH"));
   const axis = showAxis ? integerAxis(rows.map(({ value }) => value)) : null;
   const max = axis?.max ?? Math.max(1, rows[0]?.value || 0);
@@ -272,11 +277,11 @@ export default function ReportOverview({ filters, setFilters, appliedFilters, st
             <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
             <CasesByType data={summary.byType} secretary={secretary} />
             {secretary
-              ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={CATEGORY_COLORS} showAxis />
+              ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} showAxis />
               : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
             <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
-            <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." showAxis={secretary} />
-            <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." showAxis={secretary} />
+            <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." palette={secretary ? [PRIMARY_BLUE] : undefined} showAxis={secretary} />
+            <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." palette={secretary ? [PRIMARY_BLUE] : undefined} showAxis={secretary} />
           </div>
         </>
       )}

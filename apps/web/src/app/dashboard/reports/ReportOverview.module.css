@@ -13,7 +13,7 @@
 }
 
 .page .card, .chartRegion .card { border-radius: 12px; }
-.chartRegion { container-type: inline-size; }
+.chartRegion { container: reports-charts / inline-size; }
 .filters, .chart { padding: 16px; }
 
 .page .action {
@@ -88,18 +88,18 @@
 .chart {
   display: flex;
   flex-direction: column;
-  min-height: 194px;
+  min-width: 0;
   container-type: inline-size;
 }
+.analyticsGrid { align-items: start; }
 .chart h2 { color: #0d2453; }
 .chart strong { color: #0f172a; font-weight: 700; }
 .empty { margin-top: 10px; color: var(--color-foreground-muted); font-size: .875rem; }
-.typeChart { height: 158px; flex: 1 0 158px; margin-top: 2px; }
+.typeChart { block-size: clamp(150px, 56cqi, 214px); margin-top: 6px; }
 
 .donutLayout {
   display: grid;
-  flex: 1;
-  grid-template-columns: minmax(78px, 42%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   margin-top: 10px;
@@ -107,7 +107,7 @@
 .donut {
   position: relative;
   justify-self: center;
-  width: min(100%, 158px);
+  width: min(100%, 172px);
   aspect-ratio: 1;
 }
 .emptyRing {
@@ -132,12 +132,13 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
-  padding-block: 5px;
+  padding-block: 3px;
 }
 .legend li + li { border-top: 1px solid var(--admin-line); }
 .swatch { width: 9px; height: 9px; border-radius: 50%; }
 
 .horizontalBars { display: grid; margin-top: 10px; }
+.horizontalPlot { display: flex; flex-direction: column; min-width: 0; }
 .horizontalBars li {
   position: relative;
   display: grid;
@@ -200,8 +201,8 @@
   font-variant-numeric: tabular-nums;
 }
 .horizontalAxis > span > span { position: absolute; top: 3px; translate: -50% 0; white-space: nowrap; }
-.comparisonBars { gap: 6px; }
-.comparisonBars li { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 8px; }
+.comparisonBars { gap: 5px; }
+.comparisonBars li { grid-template-columns: minmax(0, 1fr) max-content; gap: 3px 8px; padding-block: 2px; }
 .comparisonCount { justify-self: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .comparisonBars .barSpace { grid-column: 1 / -1; margin-inline-end: 0; }
 .comparisonBars .barGrid { inset-block: 0; height: 100%; }
@@ -226,8 +227,14 @@
 @container (min-width: 890px) {
   .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@container (min-width: 980px) {
-  .analyticsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container reports-charts (min-width: 980px) {
+  .analyticsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  .donutLayout { flex: 1; }
+  .typeChart { margin-block: auto; }
+}
+@container (min-width: 245px) {
+  .horizontalPlot:has(.comparisonBars) { flex: 1; }
+  .comparisonBars { flex: 1; align-content: space-evenly; margin-block-end: 6px; }
 }
 @container (min-width: 1140px) {
   .filterGrid { grid-template-columns: minmax(170px, 1.5fr) minmax(100px, .9fr) minmax(110px, 1fr) repeat(2, minmax(128px, 1fr)) minmax(128px, 1.15fr) auto; }
@@ -246,8 +253,6 @@
   .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
   .analyticsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .metric, .chart, .legend li, .horizontalBars li { break-inside: avoid; }
-  .chart { min-height: 0; }
-  .typeChart { height: 158px; }
   .barHint { display: none; }
   .metric { padding: 8px; gap: 6px; }
   .page .card { box-shadow: none; }

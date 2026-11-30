@@ -207,7 +207,7 @@ function HorizontalBreakdown({ title, description, data, empty, palette, colors,
   return (
     <ChartCard title={title} description={description}>
       {rows.length === 0 ? <p className={styles.empty}>{empty}</p> : (
-        <div style={{ "--count-width": countWidth }}>
+        <div className={styles.horizontalPlot} style={{ "--count-width": countWidth }}>
         <ul className={barColor ? `${styles.horizontalBars} ${styles.comparisonBars}` : styles.horizontalBars}>
           {rows.map(({ name, value, color }) => (
             <li

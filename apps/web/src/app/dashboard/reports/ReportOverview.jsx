@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bar, BarChart, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
 import UserPicker from "@/components/UserPicker";
@@ -20,6 +20,9 @@ const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", H
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
 const SECRETARY_CATEGORY_COLORS = ["#3f6b4b", "#aa791e", "#795d8b", "#397579", "#a45147", "#586c8a", "#806451", "#6b743e"];
 const PRIMARY_BLUE = "#0038a8";
+const AXIS_LINE = { stroke: "#94a3b8" };
+const CATEGORY_TICK = { fontSize: 13, fill: "#334155" };
+const AXIS_TICK = { fontSize: 13, fill: "#64748b" };
 const TYPES = [["All", "All Types"], ["Lupon", "Lupon Cases"], ["Non-Lupon", "Non-Lupon Cases"]];
 const STATUSES = [["All", "All Statuses"], ...["New", "Active", "Under Mediation", "Under Conciliation", "Settled", "Closed"].map((value) => [value, value])];
 const numberFormat = new Intl.NumberFormat("en-PH");
@@ -165,26 +168,24 @@ function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLO
   );
 }
 
-function CasesByType({ data, secretary }) {
-  const rows = chartRows(data, (name, index) => {
-    if (secretary || name === "Lupon") return PRIMARY_BLUE;
-    return name === "Non-Lupon" ? "#c9a227" : CHART_COLORS[index % CHART_COLORS.length];
-  });
-  const axis = secretary ? integerAxis(rows.map(({ value }) => value)) : null;
-  const tickSize = secretary ? 13 : 12;
+function CasesByType({ data }) {
+  const rows = chartRows(data, (name) => name === "Non-Lupon" ? "#c9a227" : PRIMARY_BLUE);
+  const axis = integerAxis(rows.map(({ value }) => value));
   return (
     <ChartCard title="Cases by Type">
       {rows.length === 0 ? <p className={styles.empty}>No data for this range.</p> : (
         <div className={styles.typeChart}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart accessibilityLayer data={rows} margin={{ top: 22, right: 6, left: 0, bottom: 0 }}>
-              <XAxis dataKey="name" tick={{ fontSize: tickSize, fill: "#1e2a3f" }} tickLine={false} />
-              <YAxis allowDecimals={false} width={axis ? Math.max(34, String(axis.max).length * 8 + 10) : 34} tick={{ fontSize: tickSize, fill: "#786956" }}
-                {...(axis ? { domain: [0, axis.max], ticks: axis.ticks, interval: 0 } : {})} />
+              <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 3" />
+              <XAxis dataKey="name" tick={CATEGORY_TICK} tickLine={false} axisLine={AXIS_LINE} />
+              <YAxis allowDecimals={false} width={Math.max(34, numberFormat.format(axis.max).length * 8 + 10)}
+                tickFormatter={numberFormat.format} tick={AXIS_TICK} tickLine={false} axisLine={AXIS_LINE}
+                domain={[0, axis.max]} ticks={axis.ticks} interval={0} />
               <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
               <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={64} isAnimationActive={false}>
                 {rows.map(({ name, color }) => <Cell key={name} fill={color} />)}
-                <LabelList dataKey="value" position="top" formatter={numberFormat.format} fill="#1e2a3f" fontSize={14} fontWeight={700} />
+                <LabelList dataKey="value" position="top" formatter={numberFormat.format} fill="#0f172a" fontSize={14} fontWeight={600} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -195,12 +196,12 @@ function CasesByType({ data, secretary }) {
   );
 }
 
-function HorizontalBreakdown({ title, description, data, empty, showAxis = false, palette, colors }) {
+function HorizontalBreakdown({ title, description, data, empty, palette, colors }) {
   const [dismissedHint, setDismissedHint] = useState(null);
   const rows = chartRows(data, (name, index) => colors?.[name] ?? palette?.[index % palette.length])
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "en-PH"));
-  const axis = showAxis ? integerAxis(rows.map(({ value }) => value)) : null;
-  const max = axis?.max ?? Math.max(1, rows[0]?.value || 0);
+  const axis = integerAxis(rows.map(({ value }) => value));
+  const max = axis.max;
   const countWidth = numberFormat.format(max).length;
   return (
     <ChartCard title={title} description={description}>
@@ -218,6 +219,11 @@ function HorizontalBreakdown({ title, description, data, empty, showAxis = false
             >
               <span className="wrap-break-word">{name}</span>
               <span className={styles.barSpace}>
+                <svg className={styles.barGrid} viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+                  {axis.ticks.slice(1).map((tick) => (
+                    <line key={tick} x1={tick / max * 100} x2={tick / max * 100} y1="0" y2="30" vectorEffect="non-scaling-stroke" />
+                  ))}
+                </svg>
                 <span aria-hidden="true" className={styles.bar} style={{ width: `${value / max * 100}%`, backgroundColor: color }} />
                 <strong className="tabular-nums">{numberFormat.format(value)}</strong>
               </span>
@@ -225,7 +231,9 @@ function HorizontalBreakdown({ title, description, data, empty, showAxis = false
             </li>
           ))}
         </ul>
-        {axis && <div className={styles.horizontalAxis} aria-hidden="true"><span>{axis.ticks.map((tick) => <span key={tick}>{numberFormat.format(tick)}</span>)}</span></div>}
+        <div className={styles.horizontalAxis} aria-hidden="true"><span>{axis.ticks.map((tick) => (
+          <span key={tick} style={{ insetInlineStart: `${tick / max * 100}%` }}>{numberFormat.format(tick)}</span>
+        ))}</span></div>
         </div>
       )}
     </ChartCard>
@@ -253,9 +261,26 @@ function PrintHeading({ barangay, appliedFilters }) {
   );
 }
 
+export function ReportCharts({ summary, secretary = false }) {
+  return (
+    <div className={styles.chartRegion}>
+      <div className={styles.analyticsGrid}>
+        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
+        <CasesByType data={summary.byType} />
+        {secretary
+          ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} />
+          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
+        <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
+        <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." />
+        <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." />
+      </div>
+    </div>
+  );
+}
+
 export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, resolutionRate, error, loading, onApply, onReset, onExport, secretary = false }) {
   return (
-    <div className={`${styles.page} ${secretary ? styles.secretary : ""}`}>
+    <div className={styles.page}>
       {summary && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} />}
       <div className={`${styles.pageHeading} print:hidden`}>
         <div>
@@ -273,16 +298,7 @@ export default function ReportOverview({ filters, setFilters, appliedFilters, st
       {summary && (
         <>
           <SummaryCards summary={summary} resolutionRate={resolutionRate} secretary={secretary} />
-          <div className={styles.analyticsGrid}>
-            <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
-            <CasesByType data={summary.byType} secretary={secretary} />
-            {secretary
-              ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} showAxis />
-              : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
-            <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
-            <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." palette={secretary ? [PRIMARY_BLUE] : undefined} showAxis={secretary} />
-            <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." palette={secretary ? [PRIMARY_BLUE] : undefined} showAxis={secretary} />
-          </div>
+          <ReportCharts summary={summary} secretary={secretary} />
         </>
       )}
     </div>

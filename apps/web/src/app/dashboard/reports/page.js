@@ -8,7 +8,7 @@ import UserPicker from "@/components/UserPicker";
 import StatCard from "@/components/StatCard";
 import { tooltipStyle, barCursorFill } from "@/lib/chartTheme";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
-import ReportOverview from "./ReportOverview";
+import ReportOverview, { ReportCharts } from "./ReportOverview";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const DEFAULT_FILTERS = { dateFrom: "", dateTo: "", filedBy: "", search: "", status: "All", type: "All" };
@@ -248,6 +248,7 @@ export default function ReportsPage() {
             <StatCard label="Resolution Rate" value={`${resolutionRate}%`} icon="shield" color="brass" />
           </div>
 
+          {profile?.role === "admin" ? <ReportCharts summary={summary} /> : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="bg-white/90 rounded-sm border border-border p-4">
               <h2 className="font-display text-lg font-semibold mb-3">By status</h2>
@@ -333,6 +334,7 @@ export default function ReportsPage() {
               )}
             </div>
           </div>
+          )}
         </>
       )}
     </div>

@@ -113,7 +113,7 @@ export default function LuponMembersPage() {
   if (profile?.role === "secretary") {
     return (
       <LuponDirectory officials={filtered} total={profiles.length} query={query} onQueryChange={setQuery}
-        loading={loading} error={loadError} onRetry={load} initialsFor={initialsFor} />
+        loading={loading} error={error} onRetry={load} initialsFor={initialsFor} />
     );
   }
 

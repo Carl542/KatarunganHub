@@ -32,6 +32,13 @@ const badgeStyles = {
 const hearingTime = new Intl.DateTimeFormat("en-PH", {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
 });
+const statusLayout = {
+  body: styles.statusLayout,
+  plot: styles.statusPlot,
+  legend: styles.statusLegend,
+  legendItem: styles.statusLegendItem,
+  emptyRing: styles.emptyRing,
+};
 
 function Action({ href, icon, primary = false, children }) {
   return (
@@ -54,16 +61,23 @@ function Panel({ title, action, children }) {
 }
 
 function MonthlyCases({ rows }) {
+  const maxCount = Math.max(1, ...rows.map(({ count }) => count));
+  const targetStep = Math.max(1, maxCount / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const step = [1, 2, 5, 10].map((multiplier) => multiplier * magnitude).find((value) => value >= targetStep);
+  const intervals = Math.ceil(maxCount / step);
+  const ticks = Array.from({ length: intervals + 1 }, (_, index) => index * step);
+
   return (
     <section className={`admin-panel ${styles.card} ${styles.monthly}`}>
       <h2 className="font-display text-lg font-semibold">Cases per Month</h2>
       <p className="mt-1 text-sm text-foreground-muted">Case filings in the last six months.</p>
       <div className={styles.monthlyPlot}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart accessibilityLayer data={rows} margin={{ top: 20, right: 6, left: 0, bottom: 0 }}>
+          <BarChart accessibilityLayer data={rows} margin={{ top: 18, right: 6, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="#e5dfd3" vertical={false} />
-            <XAxis dataKey="label" interval={0} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
-            <YAxis allowDecimals={false} domain={[0, (maximum) => Math.max(1, maximum)]} width={32} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
+            <XAxis dataKey="label" interval={0} height={24} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
+            <YAxis allowDecimals={false} domain={[0, intervals * step]} ticks={ticks} interval={0} width={Math.max(32, String(intervals * step).length * 7 + 10)} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
             <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
             <Bar dataKey="count" name="Cases filed" fill="#0038a8" radius={[4, 4, 0, 0]} maxBarSize={44} minPointSize={1} isAnimationActive={false}>
               <LabelList dataKey="count" position="top" fill="#1e2a3f" fontSize={13} fontWeight={700} />
@@ -163,20 +177,27 @@ export default function SecretaryOverview({ total, pending, inProgress, resolved
           <StatCard admin label="In Progress" value={inProgress} href={CASES_URL} icon="info" color="brass" />
           <StatCard admin label="Resolved Cases" value={resolved} href={CASES_URL} icon="check-circle" color="accent" />
         </div>
-        {otherStatuses > 0 && <p className="mt-2 text-sm text-foreground-muted">Total Cases includes {otherStatuses} {otherStatuses === 1 ? "case" : "cases"} in statuses outside the three summary categories.</p>}
+        {otherStatuses > 0 && (
+          <p className={styles.classificationNote}>
+            <Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span><strong>{otherStatuses} {otherStatuses === 1 ? "case is" : "cases are"}</strong> included in Total Cases but fall outside Pending, In Progress, and Resolved.</span>
+          </p>
+        )}
       </section>
 
       <div className={styles.columns}>
         <MonthlyCases rows={perMonth} />
         <div className={styles.statusChart}>
-          <CaseBreakdownChart title="Cases by Status" subtitle="Current status for all cases." data={byStatus} centerTotal={total} colors={statusColors} deltaValue={null} />
+          <CaseBreakdownChart title="Cases by Status" subtitle="Current status for all cases." data={byStatus} centerTotal={total} colors={statusColors} deltaValue={null} layout={statusLayout} />
         </div>
       </div>
 
-      <RecentCases cases={recentCases} />
-      <div className={styles.columns}>
-        <SchedulePanel schedules={upcoming} />
-        <PriorityPanel cases={priority} />
+      <div className={styles.casePanels}>
+        <RecentCases cases={recentCases} />
+        <div className={styles.followUpPanels}>
+          <SchedulePanel schedules={upcoming} />
+          <PriorityPanel cases={priority} />
+        </div>
       </div>
     </div>
   );

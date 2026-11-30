@@ -31,6 +31,7 @@ export default function CaseBreakdownChart({
   colors = DEFAULT_COLORS,
   centerTotal,
   activeCount,
+  layout,
 }) {
   const rows = Object.entries(data).map(([channel, share], idx) => ({
     name: channel,
@@ -62,8 +63,8 @@ export default function CaseBreakdownChart({
       {!showCenter && total === 0 ? (
         <p className="text-foreground-muted text-sm py-10 text-center">No case data recorded yet.</p>
       ) : (
-        <div className="flex flex-col items-center">
-          <div className={`w-full relative ${showCenter ? "h-60" : "h-56"}`}>
+        <div className={layout?.body || "flex flex-col items-center"}>
+          <div className={layout?.plot || `w-full relative ${showCenter ? "h-60" : "h-56"}`}>
             {total > 0 ? <ResponsiveContainer width="100%" height="100%">
               <PieChart margin={{ top: 10, right: 10, bottom: 10, left: 10 }}>
                 <Pie
@@ -72,8 +73,8 @@ export default function CaseBreakdownChart({
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  innerRadius={showCenter ? 69 : 36}
-                  outerRadius={showCenter ? 106 : 84}
+                  innerRadius={layout?.plot ? "61%" : showCenter ? 69 : 36}
+                  outerRadius={layout?.plot ? "96%" : showCenter ? 106 : 84}
                   paddingAngle={3}
                   isAnimationActive={showCenter ? false : undefined}
                   stroke="#ffffff"
@@ -97,7 +98,7 @@ export default function CaseBreakdownChart({
                 <Tooltip {...tooltipStyle} />
               </PieChart>
             </ResponsiveContainer> : (
-              <div className="absolute inset-0 m-auto size-[212px] max-w-full rounded-full border-[37px] border-muted" aria-hidden="true" />
+              <div className={layout?.emptyRing || "absolute inset-0 m-auto size-[212px] max-w-full rounded-full border-[37px] border-muted"} aria-hidden="true" />
             )}
             {showCenter && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -110,9 +111,9 @@ export default function CaseBreakdownChart({
           {/* Custom Accessible Legend for Senior Lupon & Staff */}
           {showCenter && total === 0 ? (
             <p className="text-sm text-foreground-muted">No case data recorded yet.</p>
-          ) : <div className={`w-full grid gap-2 mt-3 pt-3 border-t border-border ${showCenter ? "grid-cols-1 min-[380px]:grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+          ) : <div className={layout?.legend || `w-full grid gap-2 mt-3 pt-3 border-t border-border ${showCenter ? "grid-cols-1 min-[380px]:grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
             {rows.map((r) => (
-              <div key={r.name} className={`flex items-center gap-2 ${showCenter ? "text-sm rounded-md bg-muted/60 px-2.5 py-1.5" : "text-xs"}`}>
+              <div key={r.name} className={`flex items-center gap-2 ${layout?.legendItem || (showCenter ? "text-sm rounded-md bg-muted/60 px-2.5 py-1.5" : "text-xs")}`}>
                 <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: r.fill }} aria-hidden="true" />
                 <span className={`text-foreground font-medium ${showCenter ? "min-w-0 wrap-break-word" : "truncate"}`}>{r.name}{showCenter ? "" : ":"}</span>
                 <span className={`font-bold text-foreground ${showCenter ? "ml-auto tabular-nums" : ""}`}>{r.share}</span>

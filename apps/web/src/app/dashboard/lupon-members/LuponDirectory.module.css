@@ -20,11 +20,12 @@
 .table { table-layout: fixed; width: 100%; margin-top: 14px; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
 .table :is(th, td) { padding: 10px 8px; text-align: start; vertical-align: middle; overflow-wrap: anywhere; }
 .table thead th { background: #e8edf5; color: #0d2453; font-weight: 600; }
-.table thead th:first-child { width: 21%; border-start-start-radius: 8px; }
-.table thead th:nth-child(2) { width: 17%; }
-.table thead th:nth-child(3) { width: 11%; }
+.table thead th:first-child { width: 19%; border-start-start-radius: 8px; }
+.table thead th:nth-child(2) { width: 15%; }
+.table thead th:nth-child(3) { width: 10%; }
 .table thead th:nth-child(4) { width: 13%; }
-.table thead th:nth-child(5), .table thead th:nth-child(6) { width: 14%; }
+.table thead th:nth-child(5), .table thead th:nth-child(6) { width: 12%; }
+.table thead th:nth-child(7) { width: 9%; }
 .table thead th:last-child { width: 10%; border-start-end-radius: 8px; }
 .table tbody :is(th, td) { border-bottom: 1px solid var(--color-border); }
 .table tbody tr:hover { background: #f8f6f1; }
@@ -35,7 +36,31 @@
 .status { color: #475569; background: #f1f5f9; }
 .active { color: #23643d; background: #e3f1e7; }
 .mobileLabel { display: none; }
-@container (max-width: 700px) {
+.actions .view { min-height: 36px; gap: 4px; padding: 4px 7px; border-color: #0038a8; border-radius: 8px; font-size: .8125rem; white-space: nowrap; }
+.actions .view svg { width: 14px; height: 14px; }
+.profileDialog {
+  position: fixed;
+  inset: 0;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  overflow: auto;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: white;
+  color: var(--foreground);
+  box-shadow: 0 12px 40px #0d245333;
+  overflow-wrap: anywhere;
+}
+.profileDialog::backdrop { background: #0d245380; }
+.profileName { margin-top: 4px; color: #0d2453; font-weight: 600; }
+.profileFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-block: 16px; font-size: .875rem; }
+.profileFields dt { color: var(--color-foreground-muted); font-weight: 600; }
+.profileFields dd { margin-top: 2px; }
+.conflict { grid-column: 1 / -1; padding: 10px 12px; border-radius: 8px; background: #f8f6f1; }
+.dialogFooter { display: flex; justify-content: flex-end; }
+@container (max-width: 760px) {
   .search { flex: 1 1 100%; }
   .table, .table tbody { display: block; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -43,6 +68,7 @@
   .table tbody tr + tr { margin-top: 8px; }
   .table tbody :is(th, td) { padding: 4px; border-bottom: 0; }
   .table tbody th { grid-column: 1 / -1; margin-bottom: 4px; }
+  .table tbody .actions { grid-column: 1 / -1; margin-top: 4px; }
   .mobileLabel { display: block; margin-bottom: 2px; color: var(--color-foreground-muted); font-size: .75rem; }
 }
 @media (max-height: 520px) {

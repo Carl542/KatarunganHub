@@ -1,9 +1,24 @@
+import { useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import styles from "./LuponDirectory.module.css";
 
-const columns = ["Official", "Position / Role", "Term", "Contact", "Availability", "Specialization", "Status"];
+const columns = ["Official", "Position / Role", "Term", "Contact", "Availability", "Specialization", "Status", "Actions"];
+
+function officialFields(official) {
+  return [official.position, official.term, official.contact, official.availability, official.skill, official.profile?.status || "Unknown"];
+}
 
 export default function LuponDirectory({ officials, total, query, onQueryChange, loading, error, onRetry, initialsFor }) {
+  const dialog = useRef(null);
+  const viewButton = useRef(null);
+  const [selected, setSelected] = useState(null);
+
+  function openProfile(official, button) {
+    viewButton.current = button;
+    setSelected(official);
+    dialog.current.showModal();
+  }
+
   return (
     <div className={styles.directory}>
       <div className={styles.heading}>
@@ -36,20 +51,26 @@ export default function LuponDirectory({ officials, total, query, onQueryChange,
           <table className={styles.table} role="table" aria-labelledby="officials-directory">
             <thead role="rowgroup"><tr role="row">{columns.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
             <tbody role="rowgroup">
-              {officials.map(({ id, profile, position, term, contact, availability, skill }) => {
-                const name = profile?.full_name || "Unassigned";
-                const status = profile?.status || "Unknown";
+              {officials.map((official) => {
+                const name = official.profile?.full_name || "Unassigned";
                 return (
-                  <tr key={id} role="row">
+                  <tr key={official.id} role="row">
                     <th scope="row" role="rowheader">
                       <span className={styles.person}><span className={styles.avatar} aria-hidden="true">{initialsFor(name)}</span>{name}</span>
                     </th>
-                    {[position, term, contact, availability, skill, status].map((value, index) => (
+                    {officialFields(official).map((value, index) => (
                       <td key={columns[index + 1]} role="cell">
                         <span className={styles.mobileLabel} aria-hidden="true">{columns[index + 1]}</span>
-                        <span className={index === 0 && value ? styles.position : index === 5 ? `${styles.status} ${status === "Active" ? styles.active : ""}` : undefined}>{value || "—"}</span>
+                        <span className={index === 0 && value ? styles.position : index === 5 ? `${styles.status} ${value === "Active" ? styles.active : ""}` : undefined}>{value || "—"}</span>
                       </td>
                     ))}
+                    <td role="cell" className={styles.actions}>
+                      <button type="button" className={`admin-button admin-button-secondary ${styles.view}`}
+                        aria-label={`View profile for ${name}`} aria-haspopup="dialog"
+                        onClick={(event) => openProfile(official, event.currentTarget)}>
+                        <Icon name="eye" aria-hidden="true" /> View
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -57,6 +78,28 @@ export default function LuponDirectory({ officials, total, query, onQueryChange,
           </table>
         )}
       </section>
+      <dialog ref={dialog} className={styles.profileDialog} aria-labelledby="official-profile-title"
+        onClose={() => { setSelected(null); viewButton.current?.focus(); }}>
+        <header>
+          <h2 id="official-profile-title" className="font-display text-xl font-semibold">Official Profile</h2>
+          {selected && <p className={styles.profileName}>{selected.profile?.full_name || "Unassigned"}</p>}
+        </header>
+        {selected && <dl className={styles.profileFields}>
+          {officialFields(selected).map((value, index) => (
+            <div key={columns[index + 1]}>
+              <dt>{columns[index + 1]}</dt>
+              <dd>{value || "—"}</dd>
+            </div>
+          ))}
+          <div className={styles.conflict}>
+            <dt>Conflict of interest</dt>
+            <dd>{selected.conflict_notes?.trim() ? "Conflict-of-interest information is on file." : "No conflict-of-interest information is recorded."}</dd>
+          </div>
+        </dl>}
+        <form method="dialog" className={styles.dialogFooter}>
+          <button type="submit" className="admin-button admin-button-secondary">Close</button>
+        </form>
+      </dialog>
     </div>
   );
 }

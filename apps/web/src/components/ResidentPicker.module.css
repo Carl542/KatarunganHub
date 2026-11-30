@@ -1,0 +1,37 @@
+.modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.modes .button, .residentForm .button { min-height: 44px; border-radius: 8px; }
+.modes .primary, .residentForm .primary { background: var(--color-primary); }
+.modes .primary:hover:not(:disabled), .residentForm .primary:hover:not(:disabled) { background: #002e8c; }
+.details {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--admin-line, #e5dfd3);
+  border-radius: 8px;
+  background: #fbfaf7;
+  container-type: inline-size;
+}
+.residentForm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px 10px; }
+.field { display: grid; gap: 3px; min-width: 0; font-size: .8rem; font-weight: 650; }
+.field :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: white;
+  color: var(--foreground);
+  font-size: .82rem;
+  font-weight: 400;
+}
+.field :is(input, select):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.field :is(input, select):disabled { opacity: .65; cursor: not-allowed; }
+.wide { grid-column: 1 / -1; }
+.hint, .credentials { padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.hint { display: flex; align-items: flex-start; gap: 7px; margin-top: 8px; background: #edf3fc; color: #204279; font-size: .8rem; }
+.credentials { display: grid; gap: 4px; border: 1px solid #c4dbc9; background: #f0f8f1; }
+
+@container (min-width: 330px) {
+  .residentForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

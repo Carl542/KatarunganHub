@@ -1,0 +1,63 @@
+.page { display: grid; width: 100%; min-width: 0; gap: 14px; container-type: inline-size; }
+.heading { display: flex; align-items: flex-start; gap: 12px; }
+.heading > div:last-child { min-width: 0; }
+.page .card { min-width: 0; padding: 14px 16px; border-radius: 12px; }
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.sectionIcon {
+  display: grid;
+  flex: 0 0 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: white;
+}
+.caseFields, .incidentFields, .parties { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 12px; }
+.parties { gap: 14px; }
+.field { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: .8rem; font-weight: 650; }
+.wide { grid-column: 1 / -1; }
+.control {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: white;
+  color: var(--foreground);
+  font-size: .84rem;
+  font-weight: 400;
+}
+.control:disabled { opacity: .65; cursor: not-allowed; }
+.control:focus-visible, .relief summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+textarea.control { min-height: 100px; resize: vertical; }
+.relief { margin-top: 10px; border-top: 1px solid var(--admin-line); padding-top: 8px; }
+.relief summary { cursor: pointer; color: var(--color-primary); font-size: .8rem; font-weight: 650; }
+.relief label { margin-top: 8px; }
+.relief textarea { min-height: 64px; }
+.footer { display: grid; gap: 8px; }
+.footerRow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page .button { min-height: 44px; border-radius: 8px; }
+.page .primary { background: var(--color-primary); }
+.page .primary:hover:not(:disabled) { background: #002e8c; }
+.note, .error { padding: 8px 10px; border-radius: 8px; font-size: .8rem; }
+.note { display: flex; gap: 6px; align-items: flex-start; background: #eef3fb; color: #204279; }
+.error { background: #f8e0e3; color: #9b1730; }
+
+@container (min-width: 650px) {
+  .caseFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .incidentFields { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+}
+@container (min-width: 760px) {
+  .parties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

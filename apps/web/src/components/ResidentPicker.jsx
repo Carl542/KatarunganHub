@@ -1,43 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
+import Icon from "./Icon";
 import UserPicker from "./UserPicker";
+import styles from "./ResidentPicker.module.css";
 
-export default function ResidentPicker({ role, value, onChange, required }) {
+const VALID_ID_TYPES = ["Voter's ID", "Barangay ID", "National ID (PhilSys)", "Driver's License", "Passport", "UMID", "Postal ID", "Senior Citizen ID", "PWD ID", "Other"];
+
+function Field({ label, required, wide, children }) {
+  return (
+    <label className={`${styles.field} ${wide ? styles.wide : ""}`}>
+      <span>{label}{required && <span aria-hidden="true" className="text-danger"> *</span>}</span>
+      {children}
+    </label>
+  );
+}
+
+export default function ResidentPicker({ role, value, onChange, required, formId, disabled, onBusyChange }) {
+  const id = useId();
   const [mode, setMode] = useState("existing");
-  const [form, setForm] = useState({
-    fullName: "",
-    email: "",
-    phoneNumber: "",
-    address: "",
-    idType: "",
-    idNumber: "",
-  });
+  const [form, setForm] = useState({ fullName: "", email: "", phoneNumber: "", address: "", idType: "", idNumber: "" });
   const [creating, setCreating] = useState(false);
   const [credentials, setCredentials] = useState(null);
   const [error, setError] = useState("");
-
-  const isRespondent = role === "respondent";
+  const createInFlight = useRef(false);
+  const party = role === "respondent" ? "Respondent" : "Complainant";
+  const locked = disabled || creating;
 
   function switchMode(next) {
+    if (next === mode || createInFlight.current) return;
     setMode(next);
     setCredentials(null);
     setError("");
     onChange("");
   }
 
-  async function handleCreate(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    if (!form.fullName.trim()) return;
+  function update(field, value) {
+    setForm((previous) => ({ ...previous, [field]: value }));
+  }
 
-    // For complainant, address/ID are recommended; for respondent, only name is strictly required initially
-    if (!isRespondent && (!form.address.trim() || !form.idType || !form.idNumber.trim())) {
-      // Optional fallback validation for complainant if needed, but allow submit if name is set
-    }
-
+  async function handleCreate(event) {
+    event.preventDefault();
+    if (createInFlight.current || disabled || !form.fullName.trim()) return;
+    createInFlight.current = true;
     setError("");
     setCreating(true);
+    onBusyChange?.(true);
     try {
       const created = await apiFetch("/users", {
         method: "POST",
@@ -56,119 +65,74 @@ export default function ResidentPicker({ role, value, onChange, required }) {
     } catch (err) {
       setError(err.message);
     } finally {
+      createInFlight.current = false;
       setCreating(false);
+      onBusyChange?.(false);
     }
   }
 
-  // Submit enabled if full name is provided
-  const canRegister = isRespondent
-    ? Boolean(form.fullName.trim())
-    : Boolean(form.fullName.trim());
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-1 text-xs">
-        <button
-          type="button"
-          onClick={() => switchMode("existing")}
-          className={`px-2.5 py-1 rounded-sm border min-h-8 font-medium transition-colors ${
-            mode === "existing" ? "bg-primary text-white border-primary" : "border-border text-foreground-muted hover:bg-muted"
-          }`}
-        >
-          Existing resident
-        </button>
-        <button
-          type="button"
-          onClick={() => switchMode("new")}
-          className={`px-2.5 py-1 rounded-sm border min-h-8 font-medium transition-colors ${
-            mode === "new" ? "bg-primary text-white border-primary" : "border-border text-foreground-muted hover:bg-muted"
-          }`}
-        >
-          New resident
-        </button>
-      </div>
-
-      {mode === "existing" && (
-        <UserPicker required={required} roles={[role]} value={value} onChange={onChange} placeholder={`Select ${role}`} />
-      )}
-
-      {mode === "new" && !credentials && (
-        <div className="border border-border rounded-sm p-3 flex flex-col gap-2 bg-muted/40">
-          <input
-            placeholder={`Full name of ${role} *`}
-            value={form.fullName}
-            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-            className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary font-medium"
-          />
-          <input
-            placeholder="Email (optional)"
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary"
-          />
-          <input
-            placeholder="Phone number (optional)"
-            type="tel"
-            value={form.phoneNumber}
-            onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
-            className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary"
-          />
-          <input
-            placeholder={isRespondent ? "Complete address (optional / if known)" : "Complete address (optional)"}
-            value={form.address}
-            onChange={(e) => setForm({ ...form, address: e.target.value })}
-            className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.idType}
-              onChange={(e) => setForm({ ...form, idType: e.target.value })}
-              className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary text-slate-700"
-            >
-              <option value="">Valid ID (optional)...</option>
-              <option>Voter's ID</option>
-              <option>Barangay ID</option>
-              <option>National ID (PhilSys)</option>
-              <option>Driver's License</option>
-              <option>Passport</option>
-              <option>UMID</option>
-              <option>Postal ID</option>
-              <option>Senior Citizen ID</option>
-              <option>PWD ID</option>
-              <option>Other</option>
-            </select>
-            <input
-              placeholder="ID number (optional)"
-              value={form.idNumber}
-              onChange={(e) => setForm({ ...form, idNumber: e.target.value })}
-              className="border border-border rounded-sm px-2 py-1.5 min-h-9 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary"
-            />
-          </div>
-          <p className="text-xs text-foreground-muted">
-            {isRespondent
-              ? "For new respondents, only Full Name is required initially. Valid ID & details will be verified during Summons."
-              : "Full Name is required. Address & Valid ID can be added now or updated later."}
-          </p>
-          {error && <p className="text-danger text-xs font-medium">{error}</p>}
+    <div>
+      <div role="group" aria-label={`${party} resident type`} className={styles.modes}>
+        {[["existing", "Existing Resident", "user-check"], ["new", "New Resident", "user-plus"]].map(([key, label, icon]) => (
           <button
-            type="button"
-            onClick={handleCreate}
-            disabled={creating || !canRegister}
-            className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-9 py-1.5 text-sm font-semibold disabled:opacity-50"
+            key={key} type="button" aria-pressed={mode === key} aria-controls={`${id}-details`} disabled={locked}
+            onClick={() => switchMode(key)}
+            className={`admin-button ${styles.button} ${mode === key ? `admin-button-primary ${styles.primary}` : "admin-button-secondary"}`}
           >
-            {creating ? "Registering…" : `Register ${role} account`}
+            <Icon name={icon} /> {label}
           </button>
-        </div>
-      )}
+        ))}
+      </div>
+      <div id={`${id}-details`} className={styles.details}>
+        {mode === "existing" && (
+          <>
+            <Field label={`Select ${role}`} required={required}>
+              <UserPicker form={formId} disabled={locked} required={required} roles={[role]} value={value} onChange={onChange} placeholder="Select a registered resident" />
+            </Field>
+            <p className={styles.hint}><Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" /><span>The selected resident’s existing account will be linked to the case.</span></p>
+          </>
+        )}
 
-      {credentials && (
-        <div className="border border-emerald-300 rounded-sm p-3 bg-emerald-50 text-sm">
-          <p className="font-bold text-emerald-900 mb-1">Account created successfully for {role}!</p>
-          <p className="font-mono text-xs text-slate-800">Login ID: {credentials.email}</p>
-          <p className="font-mono font-bold text-blue-700">Temp password: {credentials.tempPassword}</p>
-        </div>
-      )}
+        {mode === "new" && !credentials && (
+          <form onSubmit={handleCreate} className={styles.residentForm} aria-label={`Register ${party} Account`} aria-busy={creating}>
+            <Field label={`Full Name of ${party}`} required wide>
+              <input required disabled={locked} placeholder="Enter full name" value={form.fullName} onChange={(event) => update("fullName", event.target.value)} />
+            </Field>
+            <Field label="Email (optional)">
+              <input type="email" disabled={locked} placeholder="Enter email address" value={form.email} onChange={(event) => update("email", event.target.value)} />
+            </Field>
+            <Field label="Phone Number (optional)">
+              <input type="tel" disabled={locked} placeholder="Enter phone number" value={form.phoneNumber} onChange={(event) => update("phoneNumber", event.target.value)} />
+            </Field>
+            <Field label="Complete Address (optional)" wide>
+              <input disabled={locked} placeholder="Enter complete address" value={form.address} onChange={(event) => update("address", event.target.value)} />
+            </Field>
+            <Field label="Valid ID Type (optional)">
+              <select disabled={locked} value={form.idType} onChange={(event) => update("idType", event.target.value)}>
+                <option value="">Select ID type</option>
+                {VALID_ID_TYPES.map((type) => <option key={type}>{type}</option>)}
+              </select>
+            </Field>
+            <Field label="ID Number (optional)">
+              <input disabled={locked} placeholder="Enter ID number" value={form.idNumber} onChange={(event) => update("idNumber", event.target.value)} />
+            </Field>
+            {error && <p role="alert" className={`${styles.wide} text-sm text-danger`}>{error}</p>}
+            <button type="submit" disabled={locked || !form.fullName.trim()} className={`admin-button admin-button-primary ${styles.button} ${styles.primary} ${styles.wide}`}>
+              <Icon name={creating ? "refresh-cw" : "user-plus"} className={creating ? "motion-safe:animate-spin" : undefined} />
+              {creating ? "Registering…" : `Register ${party} Account`}
+            </button>
+          </form>
+        )}
+
+        {credentials && (
+          <div role="status" className={styles.credentials}>
+            <p className="font-semibold text-accent">{party} account created and linked.</p>
+            <p className="font-mono text-xs">Login ID: {credentials.email}</p>
+            <p className="font-mono text-sm font-semibold text-primary">Temp password: {credentials.tempPassword}</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

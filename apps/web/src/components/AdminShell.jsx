@@ -30,11 +30,11 @@ function AdminNavigation({ navItems, pathname, barangayName, collapsed, onClose,
   return (
     <div className="admin-navigation" data-collapsed={collapsed}>
       <div className="admin-brand">
-        <BrandMark size={collapsed ? 44 : 64} />
+        <BrandMark size={collapsed ? 40 : 64} />
         {!collapsed && (
           <div>
             <div className="font-display text-xl font-semibold">KatarunganHub</div>
-            {barangayName && <div className="mt-1 text-sm text-white/75">{barangayName}</div>}
+            <div className="mt-1 text-sm text-white/75">{barangayName || "Quirino District, Purok 3"}</div>
           </div>
         )}
         {onClose && (
@@ -100,7 +100,7 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
   }
 
   return (
-    <div className="admin-portal">
+    <div className="admin-portal" data-sidebar-collapsed={collapsed}>
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <aside id="admin-desktop-navigation" className="admin-desktop-nav print:hidden">
         <AdminNavigation {...navigation} collapsed={collapsed} />
@@ -121,7 +121,7 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
             <button type="button" className="admin-button admin-button-secondary admin-icon-button admin-mobile-toggle" onClick={openDrawer} aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="admin-mobile-navigation">
               <Icon name="menu" />
             </button>
-            <button type="button" ref={desktopToggle} className="admin-button admin-button-secondary admin-icon-button admin-desktop-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-controls="admin-desktop-navigation">
+            <button type="button" ref={desktopToggle} className="admin-button admin-button-secondary admin-icon-button admin-desktop-toggle" onClick={() => setCollapsed((previous) => !previous)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-controls="admin-desktop-navigation">
               <Icon name={collapsed ? "chevron-right" : "chevron-left"} />
             </button>
             <nav aria-label="Breadcrumb" className="admin-breadcrumb">
@@ -144,7 +144,9 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
             {assistant}
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="admin-main">{children}</main>
+        <main id="main-content" tabIndex={-1} className="admin-main">
+          <div className="admin-main-inner">{children}</div>
+        </main>
       </div>
     </div>
   );

@@ -1,0 +1,285 @@
+import { useState } from "react";
+import { Bar, BarChart, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CHART_COLORS } from "@/components/DonutChart";
+import Icon from "@/components/Icon";
+import UserPicker from "@/components/UserPicker";
+import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
+import styles from "./ReportOverview.module.css";
+
+const STATUS_COLORS = {
+  New: "#0038a8",
+  Active: "#c9a227",
+  "Under Mediation": "#3f6b4b",
+  "Under Conciliation": "#356d88",
+  Settled: "#577653",
+  Closed: "#c8102e",
+  "Settlement monitoring": "#786956",
+  "Proper disposition": "#9c6b1f",
+};
+const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", High: "#c8102e" };
+const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
+const TYPES = [["All", "All Types"], ["Lupon", "Lupon Cases"], ["Non-Lupon", "Non-Lupon Cases"]];
+const STATUSES = [["All", "All Statuses"], ...["New", "Active", "Under Mediation", "Under Conciliation", "Settled", "Closed"].map((value) => [value, value])];
+const numberFormat = new Intl.NumberFormat("en-PH");
+
+function integerAxis(values) {
+  const highest = values.reduce((max, value) => Math.max(max, value), 1);
+  const target = Math.max(1, highest / 4);
+  const scale = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 5, 10].map((factor) => factor * scale).find((size) => size >= target);
+  const intervals = Math.ceil(highest / step);
+  return { max: intervals * step, ticks: Array.from({ length: intervals + 1 }, (_, index) => index * step) };
+}
+
+function ReportIcon({ name }) {
+  const paths = {
+    filter: "M3 4h18l-7 8v6l-4 2v-8z",
+    download: "M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5",
+    printer: "M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7zM16 11h1",
+  };
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5 shrink-0"><path d={paths[name]} /></svg>;
+}
+
+function FilterField({ label, children, icon, className = "" }) {
+  return (
+    <label className={`${styles.field} ${className}`}>
+      <span>{label}</span>
+      <span className={`relative block min-w-0 ${icon ? styles.withIcon : ""}`}>
+        {icon && <Icon name={icon} className={styles.fieldIcon} />}
+        {children}
+      </span>
+    </label>
+  );
+}
+
+function SelectField({ label, value, options, onChange }) {
+  return (
+    <FilterField label={label}>
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select>
+      <Icon name="chevron-right" className={styles.selectIcon} />
+    </FilterField>
+  );
+}
+
+function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onReset, secretary }) {
+  const update = (key) => (value) => setFilters((previous) => ({ ...previous, [key]: value }));
+  return (
+    <section className={`admin-panel ${styles.card} ${styles.filters} print:hidden`} aria-labelledby="report-filters-title">
+      <h2 id="report-filters-title" className="flex items-center gap-2 font-display text-lg font-semibold">
+        <ReportIcon name="filter" /> Report Filters
+      </h2>
+      <form className={styles.filterGrid} onSubmit={(event) => { event.preventDefault(); if (!loading) onApply(); }}>
+        <FilterField label={secretary ? "Search by Title or Reference" : "Search (Barangay / Title)"} icon="search" className={styles.searchField}>
+          <input type="search" placeholder={secretary ? "Search cases…" : "Search by barangay or title…"} value={filters.search} onChange={(event) => update("search")(event.target.value)} />
+        </FilterField>
+        <SelectField label="Case Type" value={filters.type} options={TYPES} onChange={update("type")} />
+        <SelectField label="Status Filter" value={filters.status} options={STATUSES} onChange={update("status")} />
+        <FilterField label="Filed From"><input type="date" value={filters.dateFrom} onChange={(event) => update("dateFrom")(event.target.value)} /></FilterField>
+        <FilterField label="Filed To"><input type="date" value={filters.dateTo} onChange={(event) => update("dateTo")(event.target.value)} /></FilterField>
+        <FilterField label="Filed By">
+          <UserPicker roles={staffRoles} value={filters.filedBy} onChange={update("filedBy")} placeholder="Any staff member" />
+          <Icon name="chevron-right" className={styles.selectIcon} />
+        </FilterField>
+        <div className={styles.filterActions}>
+          <button type="button" disabled={loading} onClick={onReset} className={`admin-button admin-button-secondary ${styles.action} ${styles.reset}`}><Icon name="refresh-cw" /> Reset Filters</button>
+          <button type="submit" disabled={loading} aria-busy={loading} className={`admin-button admin-button-primary ${styles.action} ${styles.apply}`}>
+            {loading ? <Icon name="refresh-cw" className="motion-safe:animate-spin" /> : <ReportIcon name="filter" />}
+            {loading ? "Applying…" : "Apply Filters"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function SummaryCards({ summary, resolutionRate, secretary }) {
+  const metrics = [
+    { label: "Total Cases", value: numberFormat.format(summary.total), icon: "clipboard-list", color: styles.blue },
+    { label: "Active Cases", value: numberFormat.format(summary.active), icon: "info", color: styles.gold },
+    { label: "Closed Cases", value: numberFormat.format(summary.closed), icon: "check-circle", color: styles.green },
+    { label: secretary ? "Case Closure Rate" : "Resolution Rate", value: `${resolutionRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
+  ];
+  return (
+    <dl className={styles.metricGrid}>
+      {metrics.map(({ label, value, icon, color, note }) => (
+        <div key={label} className={`admin-panel ${styles.card} ${styles.metric}`}>
+          <span className={`grid size-11 shrink-0 place-items-center rounded-lg ${color}`}><Icon name={icon} className="size-5" /></span>
+          <div>
+            <dt className="text-sm font-medium text-foreground-muted">{label}</dt>
+            <dd className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{value}</dd>
+            {note && <dd className="text-xs text-foreground-muted">{note}</dd>}
+          </div>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ChartCard({ title, description, children }) {
+  return <section className={`admin-panel ${styles.card} ${styles.chart}`}><h2 className="font-display text-lg font-semibold">{title}</h2>{description && <p className="mt-1 text-xs text-foreground-muted">{description}</p>}{children}</section>;
+}
+
+function chartRows(data, colorFor) {
+  return Object.entries(data || {}).map(([name, value], index) => ({ name, value, color: colorFor(name, index) }));
+}
+
+function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLORS }) {
+  const rows = chartRows(data, (name, index) => colors[name] || palette[index % palette.length]);
+  const hasData = rows.some(({ value }) => value > 0);
+  return (
+    <ChartCard title={title}>
+      <div className={styles.donutLayout}>
+        <div className={styles.donut}>
+          {hasData ? (
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <PieChart accessibilityLayer>
+                <Pie data={rows} dataKey="value" nameKey="name" innerRadius="63%" outerRadius="96%" strokeWidth={0} isAnimationActive={false}>
+                  {rows.map(({ name, color }) => <Cell key={name} fill={color} />)}
+                </Pie>
+                <Tooltip {...tooltipStyle} />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : <div className={styles.emptyRing} aria-hidden="true" />}
+          <div className={styles.donutCenter}>
+            <strong className="font-display text-lg tabular-nums">{numberFormat.format(center)}</strong>
+            <span className="text-xs text-foreground-muted">Total cases</span>
+          </div>
+        </div>
+        {rows.length === 0 ? <p className={styles.empty}>No data for this range.</p> : (
+          <ul className={styles.legend}>
+            {rows.map(({ name, value, color }) => (
+              <li key={name}>
+                <span className={styles.swatch} style={{ background: color }} aria-hidden="true" />
+                <span className="wrap-break-word">{name}</span>
+                <strong className="tabular-nums">{numberFormat.format(value)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </ChartCard>
+  );
+}
+
+function CasesByType({ data, secretary }) {
+  const rows = chartRows(data, (name, index) => name === "Lupon" ? "#0038a8" : name === "Non-Lupon" ? "#c9a227" : CHART_COLORS[index % CHART_COLORS.length]);
+  const axis = secretary ? integerAxis(rows.map(({ value }) => value)) : null;
+  const tickSize = secretary ? 13 : 12;
+  return (
+    <ChartCard title="Cases by Type">
+      {rows.length === 0 ? <p className={styles.empty}>No data for this range.</p> : (
+        <div className={styles.typeChart}>
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+            <BarChart accessibilityLayer data={rows} margin={{ top: 22, right: 6, left: 0, bottom: 0 }}>
+              <XAxis dataKey="name" tick={{ fontSize: tickSize, fill: "#1e2a3f" }} tickLine={false} />
+              <YAxis allowDecimals={false} width={axis ? Math.max(34, String(axis.max).length * 8 + 10) : 34} tick={{ fontSize: tickSize, fill: "#786956" }}
+                {...(axis ? { domain: [0, axis.max], ticks: axis.ticks, interval: 0 } : {})} />
+              <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+              <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={64} isAnimationActive={false}>
+                {rows.map(({ name, color }) => <Cell key={name} fill={color} />)}
+                <LabelList dataKey="value" position="top" formatter={numberFormat.format} fill="#1e2a3f" fontSize={14} fontWeight={700} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="sr-only">{rows.map(({ name, value }) => `${name}: ${value}`).join(", ")}</p>
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+function HorizontalBreakdown({ title, description, data, empty, showAxis = false, palette }) {
+  const [dismissedHint, setDismissedHint] = useState(null);
+  const rows = chartRows(data, (_, index) => palette?.[index % palette.length])
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "en-PH"));
+  const axis = showAxis ? integerAxis(rows.map(({ value }) => value)) : null;
+  const max = axis?.max ?? Math.max(1, rows[0]?.value || 0);
+  const countWidth = numberFormat.format(max).length;
+  return (
+    <ChartCard title={title} description={description}>
+      {rows.length === 0 ? <p className={styles.empty}>{empty}</p> : (
+        <div style={{ "--count-width": countWidth }}>
+        <ul className={styles.horizontalBars}>
+          {rows.map(({ name, value, color }) => (
+            <li
+              key={name}
+              tabIndex={0}
+              data-hint-dismissed={dismissedHint === name}
+              onFocus={() => setDismissedHint(null)}
+              onPointerEnter={() => setDismissedHint(null)}
+              onKeyDown={(event) => { if (event.key === "Escape") setDismissedHint(name); }}
+            >
+              <span className="wrap-break-word">{name}</span>
+              <span className={styles.barSpace}>
+                <span aria-hidden="true" className={styles.bar} style={{ width: `${value / max * 100}%`, backgroundColor: color }} />
+                <strong className="tabular-nums">{numberFormat.format(value)}</strong>
+              </span>
+              <span className={styles.barHint} aria-hidden="true">{name}: {numberFormat.format(value)} {value === 1 ? "case" : "cases"}</span>
+            </li>
+          ))}
+        </ul>
+        {axis && <div className={styles.horizontalAxis} aria-hidden="true"><span>{axis.ticks.map((tick) => <span key={tick}>{numberFormat.format(tick)}</span>)}</span></div>}
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
+function PrintHeading({ barangay, appliedFilters }) {
+  const { dateFrom, dateTo, type, status, search, filedBy } = appliedFilters;
+  const details = [
+    dateFrom || dateTo ? `${dateFrom || "…"} to ${dateTo || "…"}` : "All dates",
+    type !== "All" && type,
+    status !== "All" && status,
+    search && `Search: ${search}`,
+    filedBy && "Filtered by filing staff",
+  ].filter(Boolean);
+  return (
+    <div className={styles.printHeading}>
+      <p className="text-xs uppercase tracking-wide">Republic of the Philippines</p>
+      <p className="font-display text-lg font-semibold">{barangay.barangay_name || "Barangay"}</p>
+      {barangay.barangay_address && <p className="text-xs">{barangay.barangay_address}</p>}
+      <h1 className="mt-3 font-display text-xl font-semibold">Case Report</h1>
+      <p className="text-sm wrap-break-word">{details.join(" · ")}</p>
+      <p className="text-xs">Generated {new Date().toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Manila" })}</p>
+    </div>
+  );
+}
+
+export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, resolutionRate, error, loading, onApply, onReset, onExport, secretary = false }) {
+  return (
+    <div className={`${styles.page} ${secretary ? styles.secretary : ""}`}>
+      {summary && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} />}
+      <div className={`${styles.pageHeading} print:hidden`}>
+        <div>
+          <h1 className="font-display text-2xl font-semibold sm:text-3xl">Reports</h1>
+          <p className="mt-1 text-sm text-foreground-muted">Case volume and outcomes across the barangay.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={onExport} disabled={!summary || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="download" /> Export CSV</button>
+          <button type="button" onClick={() => window.print()} disabled={!summary || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="printer" /> Print</button>
+        </div>
+      </div>
+      <ReportFilters {...{ filters, setFilters, staffRoles, loading, onApply, onReset, secretary }} />
+      {loading && <p role="status" className="text-sm text-foreground-muted print:hidden">Loading report…</p>}
+      {error && <p role="alert" className="text-sm text-danger print:hidden">{error}</p>}
+      {summary && (
+        <>
+          <SummaryCards summary={summary} resolutionRate={resolutionRate} secretary={secretary} />
+          <div className={styles.analyticsGrid}>
+            <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
+            <CasesByType data={summary.byType} secretary={secretary} />
+            {secretary
+              ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={CATEGORY_COLORS} showAxis />
+              : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
+            <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
+            <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." showAxis={secretary} />
+            <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." showAxis={secretary} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

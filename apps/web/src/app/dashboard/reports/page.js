@@ -7,15 +7,21 @@ import DonutChart, { CHART_COLORS } from "@/components/DonutChart";
 import UserPicker from "@/components/UserPicker";
 import StatCard from "@/components/StatCard";
 import { tooltipStyle, barCursorFill } from "@/lib/chartTheme";
+import { useCurrentProfile } from "@/lib/useCurrentProfile";
+import ReportOverview from "./ReportOverview";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const DEFAULT_FILTERS = { dateFrom: "", dateTo: "", filedBy: "", search: "", status: "All", type: "All" };
 
 function toChartData(obj) {
   return Object.entries(obj).map(([name, value]) => ({ name, value }));
 }
 
 export default function ReportsPage() {
-  const [filters, setFilters] = useState({ dateFrom: "", dateTo: "", filedBy: "", search: "", status: "All", type: "All" });
+  const profile = useCurrentProfile();
+  const isSecretary = profile?.role === "secretary";
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
   const [summary, setSummary] = useState(null);
   const [barangay, setBarangay] = useState({});
   const [error, setError] = useState("");
@@ -27,24 +33,30 @@ export default function ReportsPage() {
       .catch(() => {});
   }, []);
 
-  async function load() {
+  async function load(selection = filters) {
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams();
-      if (filters.dateFrom) params.set("dateFrom", filters.dateFrom);
-      if (filters.dateTo) params.set("dateTo", filters.dateTo);
-      if (filters.filedBy) params.set("filedBy", filters.filedBy);
-      if (filters.search) params.set("search", filters.search);
-      if (filters.status && filters.status !== "All") params.set("status", filters.status);
-      if (filters.type && filters.type !== "All") params.set("type", filters.type);
+      if (selection.dateFrom) params.set("dateFrom", selection.dateFrom);
+      if (selection.dateTo) params.set("dateTo", selection.dateTo);
+      if (selection.filedBy) params.set("filedBy", selection.filedBy);
+      if (selection.search) params.set("search", selection.search);
+      if (selection.status && selection.status !== "All") params.set("status", selection.status);
+      if (selection.type && selection.type !== "All") params.set("type", selection.type);
       const data = await apiFetch(`/reports/summary?${params.toString()}`);
       setSummary(data);
+      setAppliedFilters(selection);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  }
+
+  function resetFilters() {
+    setFilters(DEFAULT_FILTERS);
+    load(DEFAULT_FILTERS);
   }
 
   useEffect(() => {
@@ -64,7 +76,7 @@ export default function ReportsPage() {
       ["Total Cases", summary.total],
       ["Active", summary.active],
       ["Closed", summary.closed],
-      ["Resolution Rate", `${resolutionRate}%`],
+      [isSecretary ? "Case Closure Rate" : "Resolution Rate", `${resolutionRate}%`],
       [],
       ["By Status"],
       ...Object.entries(summary.byStatus),
@@ -78,7 +90,7 @@ export default function ReportsPage() {
       ["By Priority"],
       ...Object.entries(summary.byPriority || {}),
       [],
-      ["By Proponent"],
+      [isSecretary ? "By Complainant" : "By Proponent"],
       ...Object.entries(summary.byProponent || {}),
       [],
       ["By Lupon Member"],
@@ -92,6 +104,26 @@ export default function ReportsPage() {
     a.download = `case-report-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  if (isSecretary) {
+    return (
+      <ReportOverview
+        secretary={isSecretary}
+        filters={filters}
+        setFilters={setFilters}
+        appliedFilters={appliedFilters}
+        staffRoles={STAFF_ROLES}
+        summary={summary}
+        barangay={barangay}
+        resolutionRate={resolutionRate}
+        error={error}
+        loading={loading}
+        onApply={() => load(filters)}
+        onReset={resetFilters}
+        onExport={exportCsv}
+      />
+    );
   }
 
   return (
@@ -190,7 +222,7 @@ export default function ReportsPage() {
           />
         </label>
         <button
-          onClick={load}
+          onClick={() => load()}
           className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 px-4 py-2 font-medium"
         >
           Apply

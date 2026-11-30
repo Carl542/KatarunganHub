@@ -102,7 +102,7 @@
   grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .donut {
   position: relative;
@@ -138,7 +138,7 @@
 .swatch { width: 9px; height: 9px; border-radius: 50%; }
 
 .horizontalBars { display: grid; margin-top: 10px; }
-.horizontalPlot { display: flex; flex-direction: column; min-width: 0; }
+.horizontalPlot { min-width: 0; }
 .horizontalBars li {
   position: relative;
   display: grid;
@@ -228,13 +228,7 @@
   .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container reports-charts (min-width: 980px) {
-  .analyticsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-  .donutLayout { flex: 1; }
-  .typeChart { margin-block: auto; }
-}
-@container (min-width: 245px) {
-  .horizontalPlot:has(.comparisonBars) { flex: 1; }
-  .comparisonBars { flex: 1; align-content: space-evenly; margin-block-end: 6px; }
+  .analyticsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container (min-width: 1140px) {
   .filterGrid { grid-template-columns: minmax(170px, 1.5fr) minmax(100px, .9fr) minmax(110px, 1fr) repeat(2, minmax(128px, 1fr)) minmax(128px, 1.15fr) auto; }

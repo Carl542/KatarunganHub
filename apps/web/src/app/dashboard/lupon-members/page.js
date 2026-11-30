@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
+import LuponDirectory from "./LuponDirectory";
 
 const LUPON_ELIGIBLE_ROLES = ["admin", "punong", "secretary", "lupon"];
 const EMPTY_FORM = {
@@ -105,9 +106,16 @@ export default function LuponMembersPage() {
   }
 
   const filtered = profiles.filter((p) => {
-    const q = query.toLowerCase();
+    const q = (profile?.role === "secretary" ? query.trim() : query).toLowerCase();
     return (p.profile?.full_name || "").toLowerCase().includes(q) || (p.position || "").toLowerCase().includes(q);
   });
+
+  if (profile?.role === "secretary") {
+    return (
+      <LuponDirectory officials={filtered} total={profiles.length} query={query} onQueryChange={setQuery}
+        loading={loading} error={loadError} onRetry={load} initialsFor={initialsFor} />
+    );
+  }
 
   return (
     <div>

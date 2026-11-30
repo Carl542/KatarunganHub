@@ -32,6 +32,7 @@ export const NAV_BY_ROLE = {
     { label: "Schedules", path: "/dashboard/schedules", icon: "calendar" },
     { label: "Register Case", path: "/dashboard/cases/register", icon: "file-text" },
     { label: "Reports", path: "/dashboard/reports", icon: "clipboard-list" },
+    { label: "Lupon Directory", path: "/dashboard/lupon-members", icon: "users" },
     { label: "Audit Logs", path: "/dashboard/audit-logs", icon: "clipboard-list" },
     { label: "Notifications", path: "/dashboard/notifications", icon: "bell" },
   ],

@@ -12,7 +12,6 @@ import CaseBreakdownChart from "@/components/CaseBreakdownChart";
 
 const SHORT_ROLE_LABELS = {
   admin: "Admin",
-  punong: "Punong Brgy",
   secretary: "Secretary",
   lupon: "Lupon Member",
   complainant: "Complainant",
@@ -56,7 +55,7 @@ function RoleBarCard({ title, data }) {
   const maximum = Math.max(1, ...rows.map(({ value }) => value));
 
   return (
-    <section className="admin-panel p-4 sm:p-5">
+    <section className="admin-panel flex flex-col p-4 sm:p-5">
       <div>
         <h2 className="font-display text-lg font-semibold text-foreground">{title}</h2>
         <p className="mt-0.5 text-sm text-foreground-muted">User account distribution across system roles</p>
@@ -64,9 +63,9 @@ function RoleBarCard({ title, data }) {
       {rows.length === 0 ? (
         <p className="text-foreground-muted text-sm py-10 text-center">No data yet.</p>
       ) : (
-        <ul className="mt-5 grid gap-4">
+        <ul className="mt-5 grid flex-1 auto-rows-fr gap-4">
           {rows.map(({ name, value }, index) => (
-            <li key={name} className="grid grid-cols-[minmax(5.5rem,7.25rem)_minmax(0,1fr)] items-center gap-2 text-sm sm:gap-3">
+            <li key={name} className="grid grid-cols-[min(44%,8.5rem)_minmax(0,1fr)] items-center gap-2 text-sm sm:gap-3">
               <span className="font-medium">{name}</span>
               <div className="admin-role-track relative mr-[4ch]">
                 <div className="admin-role-fill relative" style={{ width: `${value / maximum * 100}%`, backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}>
@@ -168,8 +167,7 @@ function AdminOverviewContent({ stats, activity, upcoming }) {
           subtitle="Breakdown of barangay cases by current status"
           data={stats.byStatus}
           centerTotal={stats.totalCases}
-          deltaValue={stats.activeCases}
-          deltaLabel=" Active"
+          activeCount={stats.activeCases}
         />
         <RoleBarCard title="Users by Role" data={Object.fromEntries(Object.entries(stats.byRole).map(([r, n]) => [SHORT_ROLE_LABELS[r] || ROLES[r] || r, n]))} />
       </div>

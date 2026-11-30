@@ -73,10 +73,32 @@ function AdminNavigation({ navItems, pathname, barangayName, collapsed, onClose,
 export default function AdminShell({ navItems, pathname, fullName, initials, roleLabel, barangayName, today, onSignOut, assistant, children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toggleHintDismissed, setToggleHintDismissed] = useState(false);
+  const portal = useRef(null);
   const drawer = useRef(null);
   const desktopToggle = useRef(null);
   const currentPage = navItems.find(({ path }) => path === pathname)?.label || "Dashboard";
   const navigation = { navItems, pathname, barangayName, onSignOut };
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
+  useEffect(() => {
+    const shell = portal.current;
+    const viewport = window.visualViewport;
+
+    function fitToViewport() {
+      const visibleHeight = viewport?.scale === 1 ? viewport.height : window.innerHeight;
+      const height = Math.min(visibleHeight, window.innerHeight, document.documentElement.clientHeight);
+      if (height > 0) shell.style.setProperty("--admin-visible-height", `${height}px`);
+    }
+
+    fitToViewport();
+    window.addEventListener("resize", fitToViewport);
+    viewport?.addEventListener("resize", fitToViewport);
+    return () => {
+      window.removeEventListener("resize", fitToViewport);
+      viewport?.removeEventListener("resize", fitToViewport);
+    };
+  }, []);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
@@ -86,8 +108,17 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
         desktopToggle.current?.focus();
       }
     }
+    function dismissToggleHint(event) {
+      if (event.key === "Escape" && desktopToggle.current?.parentElement?.matches(":hover, :focus-within")) {
+        setToggleHintDismissed(true);
+      }
+    }
     desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
+    window.addEventListener("keydown", dismissToggleHint);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      window.removeEventListener("keydown", dismissToggleHint);
+    };
   }, []);
 
   function openDrawer() {
@@ -100,7 +131,7 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
   }
 
   return (
-    <div className="admin-portal" data-sidebar-collapsed={collapsed}>
+    <div ref={portal} className="admin-portal" data-sidebar-collapsed={collapsed}>
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <aside id="admin-desktop-navigation" className="admin-desktop-nav print:hidden">
         <AdminNavigation {...navigation} collapsed={collapsed} />
@@ -121,9 +152,21 @@ export default function AdminShell({ navItems, pathname, fullName, initials, rol
             <button type="button" className="admin-button admin-button-secondary admin-icon-button admin-mobile-toggle" onClick={openDrawer} aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={drawerOpen} aria-controls="admin-mobile-navigation">
               <Icon name="menu" />
             </button>
-            <button type="button" ref={desktopToggle} className="admin-button admin-button-secondary admin-icon-button admin-desktop-toggle" onClick={() => setCollapsed((previous) => !previous)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-controls="admin-desktop-navigation">
-              <Icon name={collapsed ? "chevron-right" : "chevron-left"} />
-            </button>
+            <div className="admin-desktop-toggle" data-hint-dismissed={toggleHintDismissed} onPointerEnter={() => setToggleHintDismissed(false)}>
+              <button
+                type="button"
+                ref={desktopToggle}
+                className="admin-button admin-button-secondary admin-icon-button"
+                onClick={() => setCollapsed((previous) => !previous)}
+                onFocus={() => setToggleHintDismissed(false)}
+                aria-label={toggleLabel}
+                aria-expanded={!collapsed}
+                aria-controls="admin-desktop-navigation"
+              >
+                <Icon name={collapsed ? "panel-left-open" : "panel-left-close"} />
+              </button>
+              <span className="admin-toggle-tooltip" aria-hidden="true">{toggleLabel}</span>
+            </div>
             <nav aria-label="Breadcrumb" className="admin-breadcrumb">
               {pathname !== "/dashboard" && <>
                 <Link href="/dashboard">Dashboard</Link>

@@ -30,6 +30,7 @@ export default function CaseBreakdownChart({
   deltaLabel = "%",
   colors = DEFAULT_COLORS,
   centerTotal,
+  activeCount,
 }) {
   const rows = Object.entries(data).map(([channel, share], idx) => ({
     name: channel,
@@ -45,9 +46,13 @@ export default function CaseBreakdownChart({
       {/* Header with Title & Delta Badge */}
       <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className={`flex items-center gap-2 ${activeCount != null ? "flex-wrap" : ""}`}>
             <h2 className="font-display text-lg font-semibold text-foreground">{title}</h2>
-            {deltaValue != null && <DeltaBadge value={deltaValue} label={deltaLabel} />}
+            {activeCount != null ? (
+              <span className="inline-flex rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-accent">
+                {activeCount.toLocaleString("en-PH")} Active {activeCount === 1 ? "Case" : "Cases"}
+              </span>
+            ) : deltaValue != null && <DeltaBadge value={deltaValue} label={deltaLabel} />}
           </div>
           {subtitle && <p className={`${showCenter ? "text-sm" : "text-xs"} text-foreground-muted mt-0.5`}>{subtitle}</p>}
         </div>

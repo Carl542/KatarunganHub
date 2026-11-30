@@ -2,9 +2,10 @@
   --admin-surface: #faf8f3;
   --admin-line: #e5dfd3;
   --admin-sidebar-width: 0px;
+  --admin-viewport-height: min(100dvh, var(--admin-visible-height, 100dvh));
   display: flex;
   flex: none;
-  height: 100dvh;
+  height: var(--admin-viewport-height);
   overflow: clip;
   background: var(--admin-surface);
 }
@@ -28,17 +29,32 @@
   padding: clamp(1rem, 3vw, 2rem);
 }
 .admin-desktop-nav { display: none; }
-.admin-desktop-toggle { display: none !important; }
+.admin-desktop-toggle { display: none; position: relative; flex: none; }
+.admin-toggle-tooltip {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  width: max-content;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--color-sidebar);
+  color: white;
+  font-size: .75rem;
+  visibility: hidden;
+}
+.admin-desktop-toggle[data-hint-dismissed="false"]:is(:hover, :focus-within) .admin-toggle-tooltip {
+  visibility: visible;
+}
 .admin-navigation {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
   background: var(--color-sidebar);
   color: white;
 }
 .admin-brand {
-  flex: none;
   position: relative;
   display: grid;
   justify-items: center;
@@ -49,7 +65,6 @@
 }
 .admin-nav-links {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
@@ -60,8 +75,7 @@
   scrollbar-color: #ffffff52 transparent;
 }
 .admin-sign-out {
-  flex: none;
-  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid #ffffff26;
 }
 .admin-button {
@@ -119,13 +133,13 @@
 .admin-icon-button { padding: .5rem; flex: 0 0 2.75rem; width: 2.75rem; }
 .admin-drawer {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0 auto auto 0;
   margin: 0;
   padding: 0;
   border: 0;
   width: min(256px, 88vw);
   max-width: none;
-  height: 100dvh;
+  height: var(--admin-viewport-height);
   max-height: none;
   background: var(--color-sidebar);
   overflow: hidden;
@@ -192,11 +206,15 @@ body:has(.admin-drawer[open]) { overflow: hidden; }
     display: block;
     position: fixed;
     inset: 0 auto auto 0;
-    height: 100dvh;
+    height: var(--admin-viewport-height);
     width: var(--admin-sidebar-width);
   }
-  .admin-desktop-toggle { display: inline-flex !important; }
+  .admin-desktop-toggle { display: inline-flex; }
   .admin-mobile-toggle, .admin-drawer { display: none !important; }
+}
+@media (max-height: 420px) {
+  .admin-brand { padding-block: .75rem; gap: .35rem; }
+  .admin-brand .brand-mark { max-width: 40px; max-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-button { transition: none; }

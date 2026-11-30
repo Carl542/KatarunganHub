@@ -115,6 +115,8 @@ const PATHS = {
     </>
   ),
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
+  "panel-left-close": <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m7-11-3 3 3 3" /></>,
+  "panel-left-open": <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m4-11 3 3-3 3" /></>,
   "arrow-right": <path d="M4 12h15m-6-6 6 6-6 6" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,

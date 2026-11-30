@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import Icon from "./Icon";
 import BrandMark from "./BrandMark";
+import AdminShell from "./AdminShell";
 import { ROLES, NAV_BY_ROLE } from "@/lib/roles";
 
 const KatarunganAIChatbot = dynamic(() => import("./KatarunganAIChatbot"), {
@@ -33,6 +34,31 @@ export default function DashboardShell({ role, fullName, barangayName, today, ch
     await supabase.auth.signOut();
     router.push("/login");
     router.refresh();
+  }
+
+  if (role === "admin") {
+    return (
+      <AdminShell
+        pathname={pathname}
+        navItems={navItems}
+        fullName={fullName}
+        initials={initialsFor(fullName)}
+        roleLabel={ROLES[role]}
+        barangayName={barangayName}
+        today={today}
+        onSignOut={handleSignOut}
+        assistant={assistantLoaded ? (
+          <KatarunganAIChatbot initialOpen docked />
+        ) : (
+          <button type="button" className="admin-button admin-button-secondary px-2! sm:px-3!" onClick={() => setAssistantLoaded(true)} aria-label="Open KatarunganAI Legal Assistant">
+            <BrandMark size={24} />
+            <span className="hidden lg:inline">KatarunganAI</span>
+          </button>
+        )}
+      >
+        {children}
+      </AdminShell>
+    );
   }
 
   return (

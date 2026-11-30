@@ -9,8 +9,27 @@ const COLOR_MAP = {
   brass: { bg: "bg-[#f5eacb]", text: "text-[#9c7d1e]" },
 };
 
-export default function StatCard({ label, value, icon, href, color = "primary", subtitle }) {
+export default function StatCard({ label, value, icon, href, color = "primary", subtitle, admin = false }) {
   const c = COLOR_MAP[color] || COLOR_MAP.primary;
+
+  if (admin) {
+    return (
+      <div className="admin-panel flex h-full flex-col p-4">
+        <div className="flex flex-1 items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground-muted">{label}</p>
+            <p className="mt-1 font-display text-3xl font-semibold tabular-nums">{value.toLocaleString("en-PH")}</p>
+          </div>
+          <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${c.bg}`}>
+            <Icon name={icon} className={`size-5 ${c.text}`} />
+          </span>
+        </div>
+        <Link href={href} aria-label={`View details for ${label}`} className="admin-button admin-button-secondary mt-3 max-w-full self-start">
+          View Details <Icon name="arrow-right" />
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white/90 rounded-sm border border-border p-5">

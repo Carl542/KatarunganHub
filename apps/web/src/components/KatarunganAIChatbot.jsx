@@ -71,7 +71,7 @@ function formatFormattedText(text) {
   });
 }
 
-export default function KatarunganAIChatbot({ initialOpen = false }) {
+export default function KatarunganAIChatbot({ initialOpen = false, docked = false }) {
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
@@ -187,9 +187,14 @@ export default function KatarunganAIChatbot({ initialOpen = false }) {
   }
 
   return (
-    <aside aria-label="AI Legal Assistant" className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end print:hidden">
+    <aside aria-label="AI Legal Assistant" className={docked ? "flex items-center print:hidden" : "fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end print:hidden"}>
       {/* Floating Toggle Button matching exact deep royal navy scheme */}
-      {!isOpen && (
+      {docked ? (
+        <button type="button" className="admin-button admin-button-secondary px-2! sm:px-3!" aria-label={isOpen ? "Minimize KatarunganAI" : "Open KatarunganAI Legal Assistant"} aria-expanded={isOpen} aria-controls={isOpen ? "admin-chat-panel" : undefined} onClick={() => setIsOpen(!isOpen)}>
+          <BrandMark size={24} />
+          <span className="hidden lg:inline">KatarunganAI</span>
+        </button>
+      ) : !isOpen && (
         <button
           onClick={() => setIsOpen(true)}
           className="group relative bg-[#0b2545] text-white rounded-full px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xl hover:shadow-[#0b2545]/40 hover:scale-105 transition-all duration-300 flex items-center gap-2.5 sm:gap-3 border border-white/25 active:scale-95"
@@ -211,7 +216,7 @@ export default function KatarunganAIChatbot({ initialOpen = false }) {
 
       {/* Floating Chat Modal (Zero Mobile Overflow) */}
       {isOpen && (
-        <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl w-[calc(100vw-32px)] sm:w-[420px] max-w-[420px] h-[520px] sm:h-[560px] max-h-[78vh] sm:max-h-[84vh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div id={docked ? "admin-chat-panel" : undefined} className={`bg-white border border-slate-300 rounded-2xl shadow-2xl w-[calc(100vw-32px)] sm:w-[420px] max-w-[420px] h-[520px] sm:h-[560px] max-h-[78vh] sm:max-h-[84vh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 ${docked ? "fixed z-50 right-4 top-[4.75rem]" : ""}`}>
           {/* Custom Header matching exact deep royal navy #0b2545 */}
           <div className="bg-[#0b2545] text-white px-3.5 py-3 flex items-center justify-between shrink-0 border-b border-white/10 shadow-md">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">

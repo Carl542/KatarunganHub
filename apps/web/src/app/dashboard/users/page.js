@@ -153,8 +153,9 @@ export default function UsersPage() {
             />
           </div>
           <button
+            type="button"
             onClick={() => (showAddForm ? closeAddForm() : setShowAddForm(true))}
-            className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 px-4 py-2 text-sm font-medium whitespace-nowrap"
+            className={`admin-button whitespace-nowrap ${showAddForm ? "admin-button-secondary" : "admin-button-primary"}`}
           >
             {showAddForm ? "Cancel" : "+ Add User"}
           </button>
@@ -176,8 +177,9 @@ export default function UsersPage() {
             </p>
             <div>
               <button
+                type="button"
                 onClick={() => setResetCredentials(null)}
-                className="border border-emerald-300 bg-white rounded-md px-3.5 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                className="admin-button admin-button-secondary"
               >
                 Close Banner
               </button>
@@ -194,8 +196,9 @@ export default function UsersPage() {
               <p className="font-mono text-xs text-slate-800 font-semibold mb-1">Email / Login ID: {addedCredentials.email}</p>
               <p className="font-mono font-bold text-base text-blue-600 mb-3">Temp password: {addedCredentials.tempPassword}</p>
               <button
+                type="button"
                 onClick={closeAddForm}
-                className="border border-border rounded-sm px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                className="admin-button admin-button-success"
               >
                 Done
               </button>
@@ -250,15 +253,17 @@ export default function UsersPage() {
                 <button
                   type="button"
                   onClick={closeAddForm}
-                  className="border border-border rounded-sm px-4 py-2 text-sm font-medium hover:bg-muted"
+                  className="admin-button admin-button-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={adding || !addForm.fullName.trim()}
-                  className="bg-primary text-white rounded-sm px-4 py-2 text-sm font-medium hover:bg-primary/90 disabled:opacity-40"
+                  aria-busy={adding}
+                  className="admin-button admin-button-primary"
                 >
+                  {adding && <Icon name="refresh-cw" className="motion-safe:animate-spin" />}
                   {adding ? "Creating…" : "Create account"}
                 </button>
               </div>
@@ -336,18 +341,22 @@ export default function UsersPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <button
+                        type="button"
                         onClick={() =>
                           updateUser(u.id, { status: u.status === "Inactive" ? "Active" : "Inactive" })
                         }
-                        className="border border-border rounded-sm px-2.5 py-1 text-xs font-medium hover:bg-muted transition-colors"
+                        className={`admin-button ${u.status === "Inactive" ? "admin-button-success" : "admin-button-secondary"}`}
                       >
                         {u.status === "Inactive" ? "Activate" : "Deactivate"}
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleResetPassword(u)}
                         disabled={resettingId === u.id}
-                        className="border border-blue-600 text-blue-600 bg-blue-50/50 hover:bg-blue-600 hover:text-white rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-40"
+                        aria-busy={resettingId === u.id}
+                        className="admin-button admin-button-secondary whitespace-nowrap"
                       >
+                        {resettingId === u.id && <Icon name="refresh-cw" className="motion-safe:animate-spin" />}
                         {resettingId === u.id ? "Resetting…" : "Reset Password"}
                       </button>
                     </div>

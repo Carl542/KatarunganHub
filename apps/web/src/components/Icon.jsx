@@ -115,6 +115,9 @@ const PATHS = {
     </>
   ),
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
+  "arrow-right": <path d="M4 12h15m-6-6 6 6-6 6" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
   edit: <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />,
   trash: (
     <>

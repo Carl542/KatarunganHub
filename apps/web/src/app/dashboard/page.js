@@ -23,10 +23,10 @@ export default async function DashboardPage() {
     <>
       {!isCitizen && (
         <>
-          <h1 className="font-display text-2xl font-semibold mb-1">
+          <h1 className={`font-display font-semibold mb-1 ${profile.role === "admin" ? "text-2xl sm:text-3xl" : "text-2xl"}`}>
             {profile.role === "admin" ? "System Administration" : `${greeting()}, ${profile.full_name}!`}
           </h1>
-          <p className="text-foreground-muted mb-6">
+          <p className={`text-foreground-muted ${profile.role === "admin" ? "mb-4 max-w-prose" : "mb-6"}`}>
             {profile.role === "admin"
               ? "Manage accounts, Lupon profiles, and review recent system activity."
               : isCaseStaff

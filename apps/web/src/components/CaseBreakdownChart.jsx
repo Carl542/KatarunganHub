@@ -29,6 +29,7 @@ export default function CaseBreakdownChart({
   deltaValue = 2.4,
   deltaLabel = "%",
   colors = DEFAULT_COLORS,
+  centerTotal,
 }) {
   const rows = Object.entries(data).map(([channel, share], idx) => ({
     name: channel,
@@ -37,9 +38,10 @@ export default function CaseBreakdownChart({
   }));
 
   const total = rows.reduce((sum, r) => sum + r.share, 0);
+  const showCenter = centerTotal != null;
 
   return (
-    <div className="bg-white/90 rounded-sm border border-border p-5 flex flex-col justify-between shadow-xs">
+    <div className={showCenter ? "admin-panel p-4 sm:p-5" : "bg-white/90 rounded-sm border border-border p-5 flex flex-col justify-between shadow-xs"}>
       {/* Header with Title & Delta Badge */}
       <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
         <div>
@@ -47,17 +49,17 @@ export default function CaseBreakdownChart({
             <h2 className="font-display text-lg font-semibold text-foreground">{title}</h2>
             {deltaValue != null && <DeltaBadge value={deltaValue} label={deltaLabel} />}
           </div>
-          {subtitle && <p className="text-xs text-foreground-muted mt-0.5">{subtitle}</p>}
+          {subtitle && <p className={`${showCenter ? "text-sm" : "text-xs"} text-foreground-muted mt-0.5`}>{subtitle}</p>}
         </div>
       </div>
 
       {/* Chart Content */}
-      {rows.length === 0 || total === 0 ? (
+      {!showCenter && total === 0 ? (
         <p className="text-foreground-muted text-sm py-10 text-center">No case data recorded yet.</p>
       ) : (
         <div className="flex flex-col items-center">
-          <div className="w-full h-56 relative">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className={`w-full relative ${showCenter ? "h-60" : "h-56"}`}>
+            {total > 0 ? <ResponsiveContainer width="100%" height="100%">
               <PieChart margin={{ top: 10, right: 10, bottom: 10, left: 10 }}>
                 <Pie
                   data={rows}
@@ -65,13 +67,14 @@ export default function CaseBreakdownChart({
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  innerRadius={36}
-                  outerRadius={84}
+                  innerRadius={showCenter ? 69 : 36}
+                  outerRadius={showCenter ? 106 : 84}
                   paddingAngle={3}
+                  isAnimationActive={showCenter ? false : undefined}
                   stroke="#ffffff"
                   strokeWidth={2}
                 >
-                  <LabelList
+                  {!showCenter && <LabelList
                     dataKey="share"
                     position="inside"
                     fill="#ffffff"
@@ -81,26 +84,36 @@ export default function CaseBreakdownChart({
                       const pct = total > 0 ? Math.round((Number(val) / total) * 100) : 0;
                       return pct > 5 ? `${pct}%` : "";
                     }}
-                  />
+                  />}
                   {rows.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.fill} />
                   ))}
                 </Pie>
                 <Tooltip {...tooltipStyle} />
               </PieChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer> : (
+              <div className="absolute inset-0 m-auto size-[212px] max-w-full rounded-full border-[37px] border-muted" aria-hidden="true" />
+            )}
+            {showCenter && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-display text-3xl font-semibold tabular-nums">{centerTotal.toLocaleString("en-PH")}</span>
+                <span className="text-sm text-foreground-muted">Total cases</span>
+              </div>
+            )}
           </div>
 
           {/* Custom Accessible Legend for Senior Lupon & Staff */}
-          <div className="w-full grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-border">
-            {rows.map((r, i) => (
-              <div key={r.name} className="flex items-center gap-2 text-xs">
+          {showCenter && total === 0 ? (
+            <p className="text-sm text-foreground-muted">No case data recorded yet.</p>
+          ) : <div className={`w-full grid gap-2 mt-3 pt-3 border-t border-border ${showCenter ? "grid-cols-1 min-[380px]:grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+            {rows.map((r) => (
+              <div key={r.name} className={`flex items-center gap-2 ${showCenter ? "text-sm rounded-md bg-muted/60 px-2.5 py-1.5" : "text-xs"}`}>
                 <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: r.fill }} aria-hidden="true" />
-                <span className="truncate text-foreground font-medium">{r.name}:</span>
-                <span className="font-bold text-foreground">{r.share}</span>
+                <span className={`text-foreground font-medium ${showCenter ? "min-w-0 wrap-break-word" : "truncate"}`}>{r.name}{showCenter ? "" : ":"}</span>
+                <span className={`font-bold text-foreground ${showCenter ? "ml-auto tabular-nums" : ""}`}>{r.share}</span>
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       )}
     </div>

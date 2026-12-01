@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
+import AdminLuponProfiles from "./AdminLuponProfiles";
 import LuponDirectory from "./LuponDirectory";
 
 const LUPON_ELIGIBLE_ROLES = ["admin", "punong", "secretary", "lupon"];
@@ -29,6 +30,7 @@ function initialsFor(fullName) {
 
 export default function LuponMembersPage() {
   const profile = useCurrentProfile();
+  const isAdmin = profile?.role === "admin";
   const canManage = profile && ["admin", "punong"].includes(profile.role);
 
   const [profiles, setProfiles] = useState([]);
@@ -36,15 +38,18 @@ export default function LuponMembersPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [removeError, setRemoveError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState(null);
 
   function load() {
     setLoading(true);
+    setLoadError("");
     apiFetch("/lupon-profiles")
       .then(setProfiles)
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
   }
 
@@ -64,12 +69,14 @@ export default function LuponMembersPage() {
       conflictNotes: p.conflict_notes || "",
     });
     setError("");
+    if (!isAdmin) setLoadError("");
   }
 
   function clearForm() {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setError("");
+    if (!isAdmin) setLoadError("");
   }
 
   async function handleSubmit(e) {
@@ -93,13 +100,18 @@ export default function LuponMembersPage() {
 
   async function handleRemove(id) {
     if (!confirm("Remove this Lupon profile? This cannot be undone.")) return;
+    if (isAdmin) setRemoveError("");
     setRemovingId(id);
     try {
-      await apiFetch(`/lupon-profiles/${id}`, { method: "DELETE" });
+      await apiFetch(`/lupon-profiles/${id}`, { method: "DELETE" }).catch((err) => {
+        // Successful removal returns 204, while apiFetch expects a JSON body.
+        if (!isAdmin || !(err instanceof SyntaxError)) throw err;
+      });
       if (editingId === id) clearForm();
       load();
     } catch (err) {
-      setError(err.message);
+      if (isAdmin) setRemoveError(err.message);
+      else setError(err.message);
     } finally {
       setRemovingId(null);
     }
@@ -113,7 +125,33 @@ export default function LuponMembersPage() {
   if (profile?.role === "secretary") {
     return (
       <LuponDirectory officials={filtered} total={profiles.length} query={query} onQueryChange={setQuery}
-        loading={loading} error={error} onRetry={load} initialsFor={initialsFor} />
+        loading={loading} error={loadError} onRetry={load} initialsFor={initialsFor} />
+    );
+  }
+
+  if (isAdmin) {
+    return (
+      <AdminLuponProfiles
+        form={form}
+        setForm={setForm}
+        eligibleRoles={LUPON_ELIGIBLE_ROLES}
+        editingId={editingId}
+        formError={error}
+        submitting={submitting}
+        onSubmit={handleSubmit}
+        onClear={clearForm}
+        total={profiles.length}
+        officials={filtered}
+        query={query}
+        onQueryChange={setQuery}
+        loading={loading}
+        loadError={loadError}
+        removeError={removeError}
+        onRetry={load}
+        onEdit={startEdit}
+        onRemove={handleRemove}
+        removingId={removingId}
+      />
     );
   }
 
@@ -214,7 +252,7 @@ export default function LuponMembersPage() {
                   className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
                 />
               </label>
-              {error && <p className="text-danger text-sm sm:col-span-2">{error}</p>}
+              {(error || loadError) && <p className="text-danger text-sm sm:col-span-2">{error || loadError}</p>}
               <div className="sm:col-span-2 flex gap-3">
                 <button
                   type="button"

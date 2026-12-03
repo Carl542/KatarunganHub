@@ -1,4 +1,5 @@
-import { getCurrentProfile } from "@/lib/auth";
+import { requireDashboardAccess } from "@/lib/dashboardAccess";
+import { CurrentProfileProvider } from "@/lib/useCurrentProfile";
 import { ROLES } from "@/lib/roles";
 import AdminOverview from "./AdminOverview";
 import CaseOverview from "./CaseOverview";
@@ -15,7 +16,7 @@ function greeting() {
 }
 
 export default async function DashboardPage() {
-  const profile = await getCurrentProfile();
+  const profile = await requireDashboardAccess("/dashboard");
   const isCaseStaff = CASE_STAFF_ROLES.includes(profile.role);
   const isCitizen = CITIZEN_ROLES.includes(profile.role);
 
@@ -48,7 +49,7 @@ export default async function DashboardPage() {
 
       {profile.role === "admin" && <AdminOverview />}
       {isCaseStaff && <CaseOverview />}
-      {isCitizen && <CitizenOverview />}
+      {isCitizen && <CurrentProfileProvider profile={profile}><CitizenOverview /></CurrentProfileProvider>}
     </>
   );
 }

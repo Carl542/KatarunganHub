@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import BrandMark from "./BrandMark";
 import DashboardFrame from "./DashboardFrame";
+import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { ROLES, NAV_BY_ROLE } from "@/lib/roles";
 
 const KatarunganAIChatbot = dynamic(() => import("./KatarunganAIChatbot"), {
@@ -26,7 +27,7 @@ export default function DashboardShell({ role, fullName, barangayName, today, ch
   const pathname = usePathname();
   const router = useRouter();
   const hasPortal = Object.hasOwn(NAV_BY_ROLE, role);
-  const navItems = hasPortal ? NAV_BY_ROLE[role] : [];
+  const navItems = hasPortal ? NAV_BY_ROLE[role].filter(({ path }) => canAccessDashboardRoute(role, path)) : [];
   const [assistantLoaded, setAssistantLoaded] = useState(false);
 
   async function handleSignOut() {

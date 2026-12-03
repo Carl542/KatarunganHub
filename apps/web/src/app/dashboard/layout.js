@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getCurrentProfile } from "@/lib/auth";
+import { requireDashboardAccess } from "@/lib/dashboardAccess";
 import DashboardShell from "@/components/DashboardShell";
 
 async function getBarangayName() {
@@ -20,8 +19,7 @@ async function getBarangayName() {
 }
 
 export default async function DashboardLayout({ children }) {
-  const profile = await getCurrentProfile();
-  if (!profile) redirect("/login");
+  const profile = await requireDashboardAccess("/dashboard");
 
   const barangayName = await getBarangayName();
   const today = new Intl.DateTimeFormat("en-PH", {

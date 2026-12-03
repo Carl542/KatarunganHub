@@ -1,0 +1,25 @@
+﻿import { ROLES } from "./roles";
+
+export const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+export const CITIZEN_ROLES = ["complainant", "respondent"];
+const ALL_ROLES = Object.keys(ROLES);
+
+const ROUTE_ROLES = {
+  "/dashboard": ALL_ROLES,
+  "/dashboard/users": ["admin"],
+  "/dashboard/settings": ["admin"],
+  "/dashboard/cases": STAFF_ROLES,
+  "/dashboard/cases/register": ["secretary"],
+  "/dashboard/cases/[id]": ALL_ROLES,
+  "/dashboard/cases/[id]/print": STAFF_ROLES,
+  "/dashboard/schedules": STAFF_ROLES,
+  "/dashboard/lupon-members": STAFF_ROLES,
+  "/dashboard/reports": STAFF_ROLES,
+  "/dashboard/audit-logs": STAFF_ROLES,
+  "/dashboard/my-cases": CITIZEN_ROLES,
+  "/dashboard/notifications": ALL_ROLES,
+};
+
+export function canAccessDashboardRoute(role, route) {
+  return Object.hasOwn(ROUTE_ROLES, route) && ROUTE_ROLES[route].includes(role);
+}

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiFetch } from "@/lib/apiClient";
-import NotificationsPage from "./page";
+import NotificationsPage from "./NotificationsPage";
 
 vi.mock("@/lib/apiClient", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/lib/useCurrentProfile", () => ({ useCurrentProfile: () => ({ role: "secretary" }) }));

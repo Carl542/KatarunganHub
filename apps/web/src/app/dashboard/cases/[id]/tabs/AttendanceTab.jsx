@@ -209,7 +209,7 @@ export default function AttendanceTab({ caseId }) {
           </span>
           <input
             type="file"
-            accept="image/*,application/pdf"
+            accept=".pdf,.png,.jpg,.jpeg,.webp"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
             className="border border-border rounded-sm px-3 py-2 bg-white text-sm focus-visible:outline-3 focus-visible:outline-primary"
           />

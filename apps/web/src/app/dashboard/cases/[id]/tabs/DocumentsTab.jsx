@@ -90,6 +90,7 @@ export default function DocumentsTab({ caseId }) {
               <span className="text-foreground-muted truncate">{file ? file.name : "Choose file…"}</span>
               <input
                 type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
                 className="sr-only"
               />

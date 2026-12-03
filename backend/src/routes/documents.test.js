@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
+import { jpeg, makePdf, png, webp } from "../test/fixtures/uploads.js";
 
 const mockSelect = vi.fn();
 const mockInsert = vi.fn();
@@ -9,6 +10,8 @@ const mockCaseSingle = vi.fn();
 const mockDocSingle = vi.fn();
 const mockStorageUpload = vi.fn();
 const mockStorageDownload = vi.fn();
+const corruptedPng = Buffer.from(png);
+corruptedPng[29] ^= 1;
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -128,13 +131,83 @@ describe("documents sub-resource", () => {
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .post("/complaints/case-1/documents")
       .field("type", "Summons")
-      .attach("file", Buffer.from("fake image bytes"), "evidence.png");
+      .attach("file", png, { filename: "evidence.png", contentType: "image/png" });
 
     expect(res.status).toBe(201);
-    expect(mockStorageUpload).toHaveBeenCalled();
+    const [path, bytes, uploadOptions] = mockStorageUpload.mock.calls[0];
+    expect(path).toMatch(/^case-1\/[a-f0-9-]{36}\.png$/);
+    expect(bytes).toEqual(png);
+    expect(uploadOptions).toEqual({ contentType: "image/png" });
     expect(mockInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ original_filename: "evidence.png" })
+      expect.objectContaining({ original_filename: "evidence.png", storage_path: path })
     );
+  });
+
+  it.each([
+    ["record.pdf", "application/pdf", makePdf()],
+    ["snapshot.jpg", "image/jpeg", jpeg],
+    ["snapshot.jpeg", "image/jpeg", jpeg],
+    ["snapshot.webp", "image/webp", webp],
+  ])("accepts valid %s attachments", async (filename, contentType, bytes) => {
+    mockStorageUpload.mockResolvedValue({ error: null });
+    mockInsert.mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "doc-1" } }) }) });
+    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+      .post("/complaints/case-1/documents")
+      .field("type", "Summons")
+      .attach("file", bytes, { filename, contentType });
+
+    expect(res.status).toBe(201);
+    expect(mockStorageUpload).toHaveBeenCalledWith(expect.any(String), bytes, { contentType });
+  });
+
+  it.each([
+    ["unsupported extension", "evidence.txt", "image/png", png, 415],
+    ["mismatched MIME", "evidence.png", "application/pdf", png, 415],
+    ["mismatched content", "evidence.pdf", "application/pdf", png, 415],
+    ["truncated PNG", "evidence.png", "image/png", png.subarray(0, -12), 415],
+    ["invalid PNG checksum", "evidence.png", "image/png", corruptedPng, 415],
+    ["truncated JPEG", "evidence.jpg", "image/jpeg", jpeg.subarray(0, -2), 415],
+    ["truncated WebP", "evidence.webp", "image/webp", webp.subarray(0, -2), 415],
+    ["truncated PDF", "evidence.pdf", "application/pdf", makePdf().subarray(0, -6), 415],
+    ["empty file", "evidence.pdf", "application/pdf", Buffer.alloc(0), 400],
+  ])("rejects an upload with %s before writing", async (_reason, filename, contentType, bytes, status) => {
+    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+      .post("/complaints/case-1/documents")
+      .field("type", "Summons")
+      .attach("file", bytes, { filename, contentType });
+
+    expect(res.status).toBe(status);
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed multipart before writing", async () => {
+    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+      .post("/complaints/case-1/documents")
+      .set("Content-Type", "multipart/form-data")
+      .send("incomplete multipart");
+
+    expect(res.status).toBe(400);
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("checks staff role and case existence before accepting files", async () => {
+    const partyResponse = await request(buildTestApp({ id: "u1", role: "complainant" }))
+      .post("/complaints/case-1/documents")
+      .field("type", "Summons")
+      .attach("file", png, "evidence.png");
+    expect(partyResponse.status).toBe(403);
+    expect(mockCaseSingle).not.toHaveBeenCalled();
+
+    mockCaseSingle.mockResolvedValue({ data: null, error: null });
+    const missingCaseResponse = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+      .post("/complaints/missing/documents")
+      .field("type", "Summons")
+      .attach("file", png, "evidence.png");
+    expect(missingCaseResponse.status).toBe(404);
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it("creates a document without a file when none is attached", async () => {

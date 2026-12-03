@@ -1,29 +1,29 @@
 import { Router } from "express";
-import multer from "multer";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { requireCaseAccess } from "../middleware/caseAccess.js";
+import { safeFilename, validateCaseUpload } from "../middleware/caseUpload.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
 
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const BUCKET = "case-documents";
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), upload.single("file"), async (req, res) => {
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, validateCaseUpload, async (req, res) => {
   const { scheduleId, complainantAttendance, respondentAttendance, luponAttendance, result, remarks } =
-    req.body;
+    req.body ?? {};
 
   const supabase = getSupabaseClient();
   let attachmentPath = null;
   let originalFilename = null;
 
-  if (req.file) {
-    attachmentPath = `${req.params.complaintId}/attendance-${Date.now()}-${req.file.originalname}`;
-    originalFilename = req.file.originalname;
+  if (req.caseUpload) {
+    const { buffer, contentType, storageFilename } = req.caseUpload;
+    attachmentPath = `${req.complaint.id}/attendance-${storageFilename}`;
+    originalFilename = req.caseUpload.originalFilename;
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(attachmentPath, req.file.buffer, { contentType: req.file.mimetype });
+      .upload(attachmentPath, buffer, { contentType });
     if (uploadError) return res.status(500).json({ error: uploadError.message });
   }
 
@@ -78,7 +78,7 @@ router.get("/:recordId/attachment", requireAuth, requireCaseAccess, async (req, 
     .eq("id", req.params.recordId)
     .single();
 
-  if (error || !record || !record.attachment_path) {
+  if (error || !record || record.complaint_id !== req.params.complaintId || !record.attachment_path) {
     return res.status(404).json({ error: "Attachment not found" });
   }
 
@@ -99,7 +99,8 @@ router.get("/:recordId/attachment", requireAuth, requireCaseAccess, async (req, 
   }
 
   const buffer = Buffer.from(await downloadData.arrayBuffer());
-  res.setHeader("Content-Disposition", `inline; filename="${record.original_filename || "snapshot"}"`);
+  res.setHeader("Content-Disposition", `inline; filename="${safeFilename(record.original_filename, "snapshot")}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(buffer);
 });
 

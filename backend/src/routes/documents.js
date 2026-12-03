@@ -1,7 +1,7 @@
 import { Router } from "express";
-import multer from "multer";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { requireCaseAccess } from "../middleware/caseAccess.js";
+import { safeFilename, validateCaseUpload } from "../middleware/caseUpload.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { VALID_DOCUMENT_TYPES } from "../lib/documentTypes.js";
 import { logAudit } from "../lib/auditLog.js";
@@ -9,10 +9,9 @@ import { logAudit } from "../lib/auditLog.js";
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const BUCKET = "case-documents";
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), upload.single("file"), async (req, res) => {
-  const { type } = req.body;
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, validateCaseUpload, async (req, res) => {
+  const { type } = req.body ?? {};
 
   if (!VALID_DOCUMENT_TYPES.includes(type)) {
     return res.status(400).json({ error: `"${type}" is not a recognized document type` });
@@ -22,12 +21,13 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), upload.single("file")
   let storagePath = null;
   let originalFilename = null;
 
-  if (req.file) {
-    storagePath = `${req.params.complaintId}/${Date.now()}-${req.file.originalname}`;
-    originalFilename = req.file.originalname;
+  if (req.caseUpload) {
+    const { buffer, contentType, storageFilename } = req.caseUpload;
+    storagePath = `${req.complaint.id}/${storageFilename}`;
+    originalFilename = req.caseUpload.originalFilename;
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(storagePath, req.file.buffer, { contentType: req.file.mimetype });
+      .upload(storagePath, buffer, { contentType });
     if (uploadError) return res.status(500).json({ error: uploadError.message });
   }
 
@@ -79,7 +79,8 @@ router.get("/:docId/download", requireAuth, requireCaseAccess, async (req, res) 
   if (downloadError) return res.status(500).json({ error: downloadError.message });
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  res.setHeader("Content-Disposition", `attachment; filename="${doc.original_filename || "document"}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeFilename(doc.original_filename, "document")}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(buffer);
 });
 

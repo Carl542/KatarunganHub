@@ -38,7 +38,7 @@ describe("settings routes", () => {
     mockUpsert.mockReset();
   });
 
-  it("returns settings as a flat object for any staff role", async () => {
+  it("returns settings as a flat object for the administrator", async () => {
     mockSelect.mockResolvedValue({
       data: [
         { key: "barangay_name", value: "Barangay Mabuhay" },
@@ -47,7 +47,7 @@ describe("settings routes", () => {
       error: null,
     });
 
-    const res = await request(buildTestApp({ id: "s1", role: "secretary" })).get("/settings");
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/settings");
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ barangay_name: "Barangay Mabuhay", barangay_address: "Digos City" });

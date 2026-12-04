@@ -14,11 +14,15 @@ export async function requireAuth(req, res, next) {
     return res.status(401).json({ error: "Invalid or expired token" });
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, full_name")
+    .select("role, full_name, status")
     .eq("id", data.user.id)
     .single();
+
+  if (profileError || profile?.status !== "Active" || !["admin", "punong", "secretary", "lupon", "complainant", "respondent"].includes(profile.role)) {
+    return res.status(403).json({ error: "An active account is required" });
+  }
 
   req.user = {
     id: data.user.id,

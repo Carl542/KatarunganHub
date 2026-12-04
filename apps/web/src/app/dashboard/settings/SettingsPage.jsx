@@ -151,8 +151,8 @@ function NotificationSettings() {
       <div className={styles.reminders}>
         <Icon name="calendar" className="mt-0.5 size-5 shrink-0 text-primary" />
         <div>
-          <h3 className="font-display font-semibold">Automated Hearing Reminders</h3>
-          <p className="mt-1 text-sm text-foreground-muted">The system checks for hearings scheduled for the next day and reminds the complainant and respondent. This timing is fixed.</p>
+          <h3 className="font-display font-semibold">Hearing Reminders</h3>
+          <p className="mt-1 text-sm text-foreground-muted">Send reminders to the complainant and respondent for hearings scheduled tomorrow.</p>
         </div>
       </div>
       <details ref={advanced} className={styles.advanced}>

@@ -6,10 +6,11 @@ const mockSelect = vi.fn();
 const mockUpdate = vi.fn();
 const mockInsert = vi.fn();
 const mockCreateUser = vi.fn();
+const mockResetPassword = vi.fn();
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    auth: { admin: { createUser: mockCreateUser } },
+    auth: { admin: { createUser: mockCreateUser, updateUserById: mockResetPassword } },
     from: (table) => {
       if (table === "profiles") return { select: mockSelect, update: mockUpdate, insert: mockInsert };
       return {};
@@ -41,6 +42,7 @@ describe("users admin routes", () => {
     mockUpdate.mockReset();
     mockInsert.mockReset();
     mockCreateUser.mockReset();
+    mockResetPassword.mockReset();
   });
 
   it("rejects GET /users for non-admin", async () => {
@@ -98,6 +100,34 @@ describe("users admin routes", () => {
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ role: "lupon", status: "Active" }));
   });
+
+  it("allows an administrator to reset a password", async () => {
+    mockResetPassword.mockResolvedValue({ error: null });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .post("/users/p1/reset-password");
+    expect(res.status).toBe(200);
+    expect(mockResetPassword).toHaveBeenCalledWith("p1", { password: res.body.tempPassword });
+  });
+
+  it("denies a Secretary password reset against a staff account", async () => {
+    mockSelect.mockReturnValue({ eq: () => ({
+      maybeSingle: async () => ({ data: { role: "admin", status: "Active" } }),
+    }) });
+    const res = await request(buildTestApp({ id: "s1", role: "secretary" }))
+      .post("/users/p1/reset-password");
+    expect(res.status).toBe(403);
+    expect(mockResetPassword).not.toHaveBeenCalled();
+  });
+
+  it.each([{ role: "lupon" }, { status: "Inactive" }])(
+    "denies an administrator removing their own access through %j",
+    async (changes) => {
+      const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+        .patch("/users/a1").send(changes);
+      expect(res.status).toBe(403);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    }
+  );
 
   it("updates full_name for admin", async () => {
     mockUpdate.mockReturnValue({

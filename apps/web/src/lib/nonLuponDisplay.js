@@ -31,4 +31,4 @@ export const NON_LUPON_DISPLAY_STEPS = NON_LUPON_STAGES.map((s) => ({ label: s, 
 
 // Mirrors backend/src/lib/nonLuponDefinitions.js ACTORS — the same two roles
 // can act on any non-closed Non-Lupon stage (unlike Lupon, which is per-stage).
-export const ACTORS = ["secretary", "admin"];
+export const ACTORS = ["secretary"];

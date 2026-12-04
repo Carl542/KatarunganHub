@@ -6,7 +6,7 @@ import { notify } from "../lib/notify.js";
 import { logAudit } from "../lib/auditLog.js";
 
 const router = Router({ mergeParams: true });
-const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const STAFF_ROLES = ["punong", "secretary", "lupon"];
 
 router.post("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();

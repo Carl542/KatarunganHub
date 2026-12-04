@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { ROLES } from "@/lib/roles";
+import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import styles from "./UserAccounts.module.css";
 
 const COLUMNS = ["Name", "Login Email", "Role", "Phone Number", "Status", "Actions"];
@@ -41,7 +42,7 @@ function NameField({ user, onSave }) {
   );
 }
 
-function ActionsMenu({ user, resetting, onUpdate, onReset }) {
+function ActionsMenu({ user, resetting, onUpdate, onReset, isCurrentUser }) {
   const id = useId();
   const trigger = useRef(null);
   const popover = useRef(null);
@@ -130,7 +131,7 @@ function ActionsMenu({ user, resetting, onUpdate, onReset }) {
         </svg>
       </button>
       <div ref={popover} id={id} popover="auto" role="menu" aria-label={`Account actions for ${name}`} className={styles.actionMenu} onToggle={(event) => setOpen(event.newState === "open")} onKeyDown={handleMenuKeys}>
-        <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); onUpdate(user.id, { status: inactive ? "Active" : "Inactive" }); }}>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={isCurrentUser} onClick={() => { close(); onUpdate(user.id, { status: inactive ? "Active" : "Inactive" }); }}>
           <Icon name={inactive ? "check-circle" : "x-circle"} className="size-4 shrink-0" />
           {inactive ? "Activate" : "Deactivate"}
         </button>
@@ -148,6 +149,7 @@ function Cell({ label, children }) {
 }
 
 export default function UserAccountsTable({ users, roles, onSaveName, onSavePhone, onUpdate, onReset, resettingId }) {
+  const currentUserId = useCurrentProfile()?.id;
   if (users.length === 0) return <p role="status" className={styles.empty}>No accounts match the current filters.</p>;
 
   return (
@@ -168,7 +170,7 @@ export default function UserAccountsTable({ users, roles, onSaveName, onSavePhon
                   <span className={styles.email}>{user.email || <span className="italic text-foreground-muted">No email set</span>}</span>
                 </Cell>
                 <Cell label="Role">
-                  <select value={user.role} aria-label={`Role for ${name}`} title={ROLES[user.role]} onChange={(event) => onUpdate(user.id, { role: event.target.value })} className={`${styles.control} ${styles.roleControl}`}>
+                  <select value={user.role} disabled={user.id === currentUserId} aria-label={`Role for ${name}`} title={ROLES[user.role]} onChange={(event) => onUpdate(user.id, { role: event.target.value })} className={`${styles.control} ${styles.roleControl}`}>
                     {roles.map((role) => <option key={role} value={role}>{ROLES[role]}</option>)}
                   </select>
                 </Cell>
@@ -186,7 +188,7 @@ export default function UserAccountsTable({ users, roles, onSaveName, onSavePhon
                 <Cell label="Status">
                   <span className={`${styles.status} ${user.status === "Inactive" ? styles.inactive : styles.active}`}>{user.status || "Active"}</span>
                 </Cell>
-                <Cell label="Actions"><ActionsMenu user={user} resetting={resettingId === user.id} onUpdate={onUpdate} onReset={onReset} /></Cell>
+                <Cell label="Actions"><ActionsMenu user={user} isCurrentUser={user.id === currentUserId} resetting={resettingId === user.id} onUpdate={onUpdate} onReset={onReset} /></Cell>
               </tr>
             );
           })}

@@ -1,6 +1,7 @@
 ﻿import { ROLES } from "./roles";
 
 export const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const CASE_STAFF_ROLES = STAFF_ROLES.filter((role) => role !== "admin");
 export const CITIZEN_ROLES = ["complainant", "respondent"];
 const ALL_ROLES = Object.keys(ROLES);
 
@@ -8,11 +9,11 @@ const ROUTE_ROLES = {
   "/dashboard": ALL_ROLES,
   "/dashboard/users": ["admin"],
   "/dashboard/settings": ["admin"],
-  "/dashboard/cases": STAFF_ROLES,
+  "/dashboard/cases": CASE_STAFF_ROLES,
   "/dashboard/cases/register": ["secretary"],
-  "/dashboard/cases/[id]": ALL_ROLES,
-  "/dashboard/cases/[id]/print": STAFF_ROLES,
-  "/dashboard/schedules": STAFF_ROLES,
+  "/dashboard/cases/[id]": [...CASE_STAFF_ROLES, ...CITIZEN_ROLES],
+  "/dashboard/cases/[id]/print": CASE_STAFF_ROLES,
+  "/dashboard/schedules": CASE_STAFF_ROLES,
   "/dashboard/lupon-members": STAFF_ROLES,
   "/dashboard/reports": STAFF_ROLES,
   "/dashboard/audit-logs": STAFF_ROLES,

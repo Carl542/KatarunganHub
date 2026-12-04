@@ -13,6 +13,7 @@ import RegisterCasePage from "@/app/dashboard/cases/register/page";
 import LuponMembersPage from "@/app/dashboard/lupon-members/page";
 import PrintPage from "@/app/dashboard/cases/[id]/print/page";
 import DashboardShell from "@/components/DashboardShell";
+import AdminOverview from "@/app/dashboard/AdminOverview";
 import { apiFetch } from "@/lib/apiClient";
 import { createClient } from "@/utils/supabase/server";
 
@@ -24,11 +25,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
 }));
 
-function mockSession(role, { signedIn = true, profileError = null } = {}) {
+function mockSession(role, { signedIn = true, profileError = null, status = "Active" } = {}) {
   const user = { id: "verified-user", user_metadata: { role: "admin" } };
   const eq = vi.fn(() => ({
     single: async () => ({
-      data: role ? { id: user.id, role, full_name: "Test User" } : null,
+      data: role ? { id: user.id, role, status, full_name: "Test User" } : null,
       error: profileError,
     }),
   }));
@@ -77,6 +78,38 @@ describe("dashboard server authorization", () => {
     expect(apiFetch).toHaveBeenCalledWith("/users");
   });
 
+  it("renders live dashboard summaries and keeps every details link in an Admin module", async () => {
+    const responses = {
+      "/users": [
+        { role: "admin", status: "Active" },
+        { role: "lupon", status: "Inactive" },
+      ],
+      "/reports/summary": { total: 9, active: 7, byStatus: { "Under Mediation": 7, Closed: 2 } },
+      "/audit-logs": [{ id: "log", action: "Updated settings", created_at: "2026-12-01T00:00:00Z" }],
+      "/notifications": [{ id: "sms", channel: "SMS", status: "Sent", created_at: "2026-12-01T00:00:00Z" }],
+    };
+    apiFetch.mockImplementation(async (path) => responses[path]);
+    render(<AdminOverview />);
+
+    await screen.findByText("Updated settings");
+    expect(screen.getByText("Under Mediation")).toBeTruthy();
+    expect(screen.getByText("Lupon Member")).toBeTruthy();
+    expect(screen.getByText("SMS · Sent")).toBeTruthy();
+    for (const [label, value, path] of [
+      ["Total Users", "2", "/dashboard/users"],
+      ["Active Accounts", "1", "/dashboard/users"],
+      ["Total Cases", "9", "/dashboard/reports"],
+      ["Active Cases", "7", "/dashboard/reports"],
+    ]) {
+      const link = screen.getByRole("link", { name: `View details for ${label}` });
+      expect(link.getAttribute("href")).toBe(path);
+      expect(link.parentElement.textContent).toContain(value);
+    }
+    expect(screen.getByRole("link", { name: "View notifications" }).getAttribute("href")).toBe("/dashboard/notifications");
+    expect(screen.getByRole("link", { name: "View all" }).getAttribute("href")).toBe("/dashboard/audit-logs");
+    expect(apiFetch).not.toHaveBeenCalledWith("/schedules");
+  });
+
   it("redirects an unauthenticated visitor before looking up a profile", async () => {
     const { from } = mockSession("admin", { signedIn: false });
 
@@ -92,7 +125,6 @@ describe("dashboard server authorization", () => {
 
   it("preserves Secretary case registration and resident intake", async () => {
     mockSession("secretary");
-    apiFetch.mockImplementation(async (path) => path === "/reference-data" ? { categories: [], priorities: [] } : []);
 
     render(await RegisterCasePage({}));
 
@@ -100,10 +132,19 @@ describe("dashboard server authorization", () => {
     expect(screen.getAllByRole("button", { name: "New Resident" })).toHaveLength(2);
   });
 
-  it("blocks administrators from the Secretary-only registration page", async () => {
-    mockSession("admin");
+  it.each([CasesPage, RegisterCasePage, CaseDetailsPage, PrintPage, SchedulesPage])(
+    "blocks direct administrator access to an operational page",
+    async (page) => {
+      mockSession("admin");
+      await expect(page({ params: Promise.resolve({ id: "case-id" }) }))
+        .rejects.toThrow("Redirect to /dashboard");
+      expect(apiFetch).not.toHaveBeenCalled();
+    },
+  );
 
-    await expect(RegisterCasePage({})).rejects.toThrow("Redirect to /dashboard");
+  it("denies a signed-in inactive administrator", async () => {
+    mockSession("admin", { status: "Inactive" });
+    await expect(UsersPage({})).rejects.toThrow("Redirect to /access-denied");
   });
 
   it("blocks complainants from printing official case documents", async () => {

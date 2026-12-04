@@ -4,7 +4,7 @@ import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { notify } from "../lib/notify.js";
 
 const router = Router();
-const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const STAFF_ROLES = ["punong", "secretary", "lupon"];
 
 router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();

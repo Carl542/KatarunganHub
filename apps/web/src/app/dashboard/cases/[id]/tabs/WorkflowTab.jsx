@@ -53,10 +53,10 @@ export default function WorkflowTab({ caseId, caseData, onUpdated }) {
 
   // Mirrors backend canActOnStage() exactly: Lupon-type stages each allow a
   // specific role (e.g. only "lupon" on Pangkat conciliation), while
-  // Non-Lupon allows secretary/admin on any stage that isn't Closed.
+  // Non-Lupon allows the secretary on any stage that isn't Closed.
   const canManage = isNonLupon
-    ? !isClosed && (NON_LUPON_ACTORS.includes(profile?.role) || profile?.role === "admin")
-    : !isClosed && ((STAGE_ACTORS[currentStage] || []).includes(profile?.role) || profile?.role === "admin" || profile?.role === "secretary");
+    ? !isClosed && NON_LUPON_ACTORS.includes(profile?.role)
+    : !isClosed && ((STAGE_ACTORS[currentStage] || []).includes(profile?.role) || profile?.role === "secretary");
 
   const [outcome, setOutcome] = useState("");
   const [notes, setNotes] = useState("");

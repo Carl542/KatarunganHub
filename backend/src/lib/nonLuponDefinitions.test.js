@@ -16,9 +16,9 @@ describe("nonLuponDefinitions", () => {
     expect(getNextStage("Referred", "Resolved")).toBe("Closed");
   });
 
-  it("allows secretary and admin to act at every stage", () => {
+  it("allows the secretary to act on an open stage", () => {
     expect(canActOnStage("Assigned", "secretary")).toBe(true);
-    expect(canActOnStage("Assigned", "admin")).toBe(true);
+    expect(canActOnStage("Assigned", "admin")).toBe(false);
     expect(canActOnStage("Assigned", "complainant")).toBe(false);
   });
 

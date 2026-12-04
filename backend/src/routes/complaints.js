@@ -122,7 +122,7 @@ router.post("/", requireAuth, requireRole("secretary"), async (req, res) => {
   logAudit({ actorId: req.user.id, action: "Registered case", module: "Cases", complaintId: data.id });
 });
 
-router.get("/", requireAuth, async (req, res) => {
+router.get("/", requireAuth, requireRole("punong", "secretary", "lupon", "complainant", "respondent"), async (req, res) => {
   const supabase = getSupabaseClient();
   let query = supabase.from("complaints").select("*").order("filed_at", { ascending: false });
 
@@ -135,7 +135,7 @@ router.get("/", requireAuth, async (req, res) => {
   res.json(data);
 });
 
-router.get("/:id", requireAuth, async (req, res) => {
+router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "complainant", "respondent"), async (req, res) => {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("complaints")
@@ -148,7 +148,7 @@ router.get("/:id", requireAuth, async (req, res) => {
   if (error || !data) return res.status(404).json({ error: "Case not found" });
 
   const isParty = data.complainant_id === req.user.id || data.respondent_id === req.user.id;
-  const isStaff = ["admin", "punong", "secretary", "lupon"].includes(req.user.role);
+  const isStaff = ["punong", "secretary", "lupon"].includes(req.user.role);
   if (!isStaff && !isParty) return res.status(403).json({ error: "Forbidden" });
 
   res.json(data);
@@ -188,7 +188,7 @@ router.patch("/:id/jurisdiction", requireAuth, requireRole("punong", "secretary"
   logAudit({ actorId: req.user.id, action: "Reviewed jurisdiction", module: "Jurisdiction", complaintId: req.params.id });
 });
 
-router.patch("/:id/workflow", requireAuth, async (req, res) => {
+router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "lupon"), async (req, res) => {
   const supabase = getSupabaseClient();
   const { outcome, notes } = req.body;
 

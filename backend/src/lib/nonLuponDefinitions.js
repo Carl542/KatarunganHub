@@ -16,7 +16,7 @@ const NEXT_STAGE_BY_OUTCOME = {
   Resolved: "Closed",
 };
 
-const ACTORS = ["secretary", "admin"];
+const ACTORS = ["secretary"];
 
 export function getAllowedOutcomes(stage) {
   return OUTCOMES_BY_STAGE[stage] || [];

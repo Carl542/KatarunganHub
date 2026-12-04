@@ -274,7 +274,7 @@ export function ReportCharts({ summary, secretary = false }) {
           : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
         <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
         <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." barColor={PRIMARY_BLUE} />
-        <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />
+        {summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { canAccessDashboardRoute } from "./dashboardPermissions";
 export async function requireDashboardAccess(route) {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");
-  if (!canAccessDashboardRoute(profile.role, "/dashboard")) redirect("/access-denied");
+  if (profile.status !== "Active" || !canAccessDashboardRoute(profile.role, "/dashboard")) redirect("/access-denied");
   if (!canAccessDashboardRoute(profile.role, route)) redirect("/dashboard");
   return profile;
 }

@@ -10,19 +10,25 @@ router.get(
   requireRole("admin", "punong", "secretary", "lupon"),
   async (req, res) => {
     const supabase = getSupabaseClient();
+    const includeProponents = req.user.role !== "admin";
     const { dateFrom, dateTo, filedBy, type, status, search } = req.query;
 
-    let query = supabase
-      .from("complaints")
-      .select(
-        "id, title, reference_number, status, type, category:complaint_categories(name), priority:priority_levels(name), complainant:profiles!complainant_id(full_name)"
-      );
+    const summaryFields = "id, status, type, category:complaint_categories(name), priority:priority_levels(name)";
+    let query = supabase.from("complaints").select(includeProponents
+      ? `${summaryFields}, complainant:profiles!complainant_id(full_name)`
+      : summaryFields);
     if (dateFrom) query = query.gte("filed_at", dateFrom);
     if (dateTo) query = query.lte("filed_at", dateTo);
     if (filedBy) query = query.eq("created_by", filedBy);
     if (type && type !== "All") query = query.eq("type", type);
     if (status && status !== "All") query = query.eq("status", status);
-    if (search) query = query.or(`title.ilike.%${search}%,reference_number.ilike.%${search}%`);
+    if (search) {
+      if (includeProponents) {
+        query = query.or(`title.ilike.%${search}%,reference_number.ilike.%${search}%`);
+      } else {
+        query = query.ilike("reference_number", `%${search}%`);
+      }
+    }
 
     const { data, error } = await query;
     if (error) return res.status(500).json({ error: error.message });
@@ -41,8 +47,10 @@ router.get(
       const priorityName = row.priority?.name || "Unset";
       byCategory[categoryName] = (byCategory[categoryName] || 0) + 1;
       byPriority[priorityName] = (byPriority[priorityName] || 0) + 1;
-      const proponentName = row.complainant?.full_name || "Unknown";
-      byProponent[proponentName] = (byProponent[proponentName] || 0) + 1;
+      if (includeProponents) {
+        const proponentName = row.complainant?.full_name || "Unknown";
+        byProponent[proponentName] = (byProponent[proponentName] || 0) + 1;
+      }
       if (row.status === "Closed") closed += 1;
     }
 
@@ -75,7 +83,7 @@ router.get(
       byType,
       byCategory,
       byPriority,
-      byProponent,
+      ...(includeProponents ? { byProponent } : {}),
       byLupon,
     });
   }

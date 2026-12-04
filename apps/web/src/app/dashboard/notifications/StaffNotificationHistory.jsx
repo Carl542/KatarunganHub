@@ -84,7 +84,7 @@ function Cell({ label, children }) {
   return <td role="cell"><span className={styles.mobileLabel} aria-hidden="true">{label}</span>{children}</td>;
 }
 
-function HistoryTable({ rows }) {
+function HistoryTable({ rows, canOpenCases }) {
   return (
     <table className={styles.table} role="table" aria-label="Notification delivery history">
       <colgroup>{COLUMN_NAMES.map((column) => <col key={column} />)}</colgroup>
@@ -108,8 +108,10 @@ function HistoryTable({ rows }) {
                 <span className={`${styles.badge} ${STATUS_STYLES[row.status] || styles.neutral}`}>{STATUS_LABELS[row.status] || row.status || "—"}</span>
               </Cell>
               <Cell label="Case">
-                {row.complaint?.reference_number ? (
+                {canOpenCases && row.complaint?.reference_number ? (
                   <Link href={`/dashboard/cases/${row.complaint_id}`} className={styles.caseLink}>{row.complaint.reference_number}</Link>
+                ) : row.complaint?.reference_number ? (
+                  <span className="ref-number">{row.complaint.reference_number}</span>
                 ) : <span className="text-foreground-muted">—</span>}
               </Cell>
             </tr>
@@ -139,7 +141,7 @@ function Pagination({ filteredCount, pageStart, pageEnd, pageSize, pageSizeOptio
 }
 
 export default function StaffNotificationHistory({
-  query, onQueryChange, filters, setFilters, channels, cases, counts, loading, error,
+  canOpenCases, query, onQueryChange, filters, setFilters, channels, cases, counts, loading, error,
   rows, filteredCount, pageStart, pageEnd, currentPage, totalPages, pageSize, pageSizeOptions,
   onPageSizeChange, onPrevious, onNext, onReset, onExport,
 }) {
@@ -170,7 +172,7 @@ export default function StaffNotificationHistory({
         {!unavailable && rows.length === 0 && <p role="status" className={styles.historyState}>{counts.total ? "No notifications match your filters." : "No notifications yet."}</p>}
         {!unavailable && rows.length > 0 && (
           <>
-            <HistoryTable rows={rows} />
+            <HistoryTable rows={rows} canOpenCases={canOpenCases} />
             <Pagination {...{ filteredCount, pageStart, pageEnd, pageSize, pageSizeOptions, currentPage, totalPages, onPageSizeChange, onPrevious, onNext }} />
           </>
         )}

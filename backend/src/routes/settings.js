@@ -4,7 +4,6 @@ import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
 
 const router = Router();
-const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const PUBLIC_KEYS = [
   "barangay_name",
   "barangay_address",
@@ -33,7 +32,7 @@ router.get("/public", async (req, res) => {
   res.json(flat);
 });
 
-router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
+router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.from("system_settings").select("*");
 

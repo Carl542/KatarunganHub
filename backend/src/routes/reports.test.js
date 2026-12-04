@@ -104,6 +104,17 @@ describe("GET /reports/summary", () => {
     expect(res.body.byProponent).toEqual({ "Maria Santos": 2, Unknown: 1 });
   });
 
+  it("provides the Admin with aggregate results without complainant names", async () => {
+    mockSelect.mockReturnValue(chainable([
+      { id: "c1", status: "New", type: "Lupon", complainant: { full_name: "Maria Santos" } },
+    ]));
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/reports/summary");
+    expect(res.status).toBe(200);
+    expect(res.body.byStatus).toEqual({ New: 1 });
+    expect(res.body).not.toHaveProperty("byProponent");
+    expect(mockSelect.mock.calls[0][0]).not.toContain("complainant");
+  });
+
   it("aggregates byLupon from Pangkat formations tied to the filtered cases", async () => {
     mockSelect.mockReturnValue(
       chainable([

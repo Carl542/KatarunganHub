@@ -19,6 +19,7 @@ function toChartData(obj) {
 
 export default function ReportsPage() {
   const profile = useCurrentProfile();
+  const isAdmin = profile?.role === "admin";
   const isSecretary = profile?.role === "secretary";
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
@@ -89,9 +90,7 @@ export default function ReportsPage() {
       [],
       ["By Priority"],
       ...Object.entries(summary.byPriority || {}),
-      [],
-      [isSecretary ? "By Complainant" : "By Proponent"],
-      ...Object.entries(summary.byProponent || {}),
+      ...(summary.byProponent ? [[], [isSecretary ? "By Complainant" : "By Proponent"], ...Object.entries(summary.byProponent)] : []),
       [],
       ["By Lupon Member"],
       ...Object.entries(summary.byLupon || {}),
@@ -157,10 +156,10 @@ export default function ReportsPage() {
 
       <div className="bg-white/90 rounded-sm border border-border p-4 mb-6 flex flex-wrap items-end gap-3 print:hidden">
         <label className="flex flex-col gap-1 min-w-[200px] flex-1">
-          <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Search (Barangay / Title)</span>
+          <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">{isAdmin ? "Case reference" : "Search (Barangay / Title)"}</span>
           <input
             type="text"
-            placeholder="Search by Barangay/Purok or Title..."
+            placeholder={isAdmin ? "Search by case reference" : "Search by Barangay/Purok or Title..."}
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
             className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary text-sm"
@@ -313,7 +312,7 @@ export default function ReportsPage() {
                 </ResponsiveContainer>
               )}
             </div>
-            <div className="bg-white/90 rounded-sm border border-border p-4">
+            {summary.byProponent && <div className="bg-white/90 rounded-sm border border-border p-4">
               <h2 className="font-display text-lg font-semibold mb-3">By proponent</h2>
               <p className="text-xs text-foreground-muted mb-3">Cases filed by each complainant.</p>
               {byProponentRows.length === 0 ? (
@@ -332,7 +331,7 @@ export default function ReportsPage() {
                   </BarChart>
                 </ResponsiveContainer>
               )}
-            </div>
+            </div>}
           </div>
           )}
         </>

@@ -403,7 +403,7 @@ describe("PATCH /complaints/:id/workflow", () => {
   it("rejects a role that cannot act on the current stage", async () => {
     mockCurrentStage("Punong Barangay mediation");
 
-    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+    const res = await request(buildTestApp({ id: "l1", role: "lupon" }))
       .patch("/complaints/case-1/workflow")
       .send({ outcome: "Settlement reached" });
 

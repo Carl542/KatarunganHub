@@ -6,7 +6,7 @@ import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
 
 const router = Router({ mergeParams: true });
-const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const STAFF_ROLES = ["punong", "secretary", "lupon"];
 const BUCKET = "case-documents";
 
 router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, validateCaseUpload, async (req, res) => {

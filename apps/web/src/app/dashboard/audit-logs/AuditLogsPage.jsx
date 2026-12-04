@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/apiClient";
+import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 
 export default function AuditLogsPage() {
+  const isAdmin = useCurrentProfile()?.role === "admin";
   const [logs, setLogs] = useState([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -89,7 +91,9 @@ export default function AuditLogsPage() {
                     <span className="stamp text-primary">{l.module}</span>
                   </td>
                   <td className="px-4 py-3">
-                    {l.complaint?.reference_number ? (
+                    {isAdmin && l.complaint?.reference_number ? (
+                      <span className="ref-number">{l.complaint.reference_number}</span>
+                    ) : l.complaint?.reference_number ? (
                       <Link href={`/dashboard/cases/${l.complaint_id}`} className="ref-number text-primary hover:underline">
                         {l.complaint.reference_number}
                       </Link>

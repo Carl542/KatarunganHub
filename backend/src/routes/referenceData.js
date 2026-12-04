@@ -3,7 +3,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 
 const router = Router();
-const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
+const STAFF_ROLES = ["punong", "secretary", "lupon"];
 
 router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();

@@ -176,6 +176,7 @@ export default function NotificationsPage() {
   if (["admin", "secretary"].includes(profile?.role)) {
     return (
       <StaffNotificationHistory
+        canOpenCases={profile.role !== "admin"}
         query={query}
         onQueryChange={setQuery}
         filters={filters}

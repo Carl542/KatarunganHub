@@ -47,9 +47,20 @@ describe("requireAuth", () => {
     expect(res.status).toBe(401);
   });
 
+  it.each([null, { role: "admin", status: "Inactive" }])(
+    "denies an authenticated request without an active profile",
+    async (profile) => {
+      mockGetUser.mockResolvedValue({ data: { user: { id: "user-123" } }, error: null });
+      mockSingle.mockResolvedValue({ data: profile, error: null });
+
+      const res = await request(buildTestApp()).get("/protected").set("Authorization", "Bearer valid");
+      expect(res.status).toBe(403);
+    }
+  );
+
   it("accepts a valid token and attaches req.user with role from profiles", async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: "user-123", email: "a@b.com" } }, error: null });
-    mockSingle.mockResolvedValue({ data: { role: "secretary", full_name: "Ana Reyes" }, error: null });
+    mockSingle.mockResolvedValue({ data: { role: "secretary", status: "Active", full_name: "Ana Reyes" }, error: null });
 
     const res = await request(buildTestApp())
       .get("/protected")

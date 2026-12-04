@@ -12,6 +12,7 @@ import CaseBreakdownChart from "@/components/CaseBreakdownChart";
 
 const SHORT_ROLE_LABELS = {
   admin: "Admin",
+  punong: "Punong Brgy",
   secretary: "Secretary",
   lupon: "Lupon Member",
   complainant: "Complainant",
@@ -55,7 +56,7 @@ function RoleBarCard({ title, data }) {
   const maximum = Math.max(1, ...rows.map(({ value }) => value));
 
   return (
-    <section className="admin-panel flex flex-col p-4 sm:p-5">
+    <section className="admin-panel p-4 sm:p-5">
       <div>
         <h2 className="font-display text-lg font-semibold text-foreground">{title}</h2>
         <p className="mt-0.5 text-sm text-foreground-muted">User account distribution across system roles</p>
@@ -63,9 +64,9 @@ function RoleBarCard({ title, data }) {
       {rows.length === 0 ? (
         <p className="text-foreground-muted text-sm py-10 text-center">No data yet.</p>
       ) : (
-        <ul className="mt-5 grid flex-1 auto-rows-fr gap-4">
+        <ul className="mt-5 grid gap-4">
           {rows.map(({ name, value }, index) => (
-            <li key={name} className="grid grid-cols-[min(44%,8.5rem)_minmax(0,1fr)] items-center gap-2 text-sm sm:gap-3">
+            <li key={name} className="grid grid-cols-[minmax(5.5rem,7.25rem)_minmax(0,1fr)] items-center gap-2 text-sm sm:gap-3">
               <span className="font-medium">{name}</span>
               <div className="admin-role-track relative mr-[4ch]">
                 <div className="admin-role-fill relative" style={{ width: `${value / maximum * 100}%`, backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}>
@@ -83,7 +84,7 @@ function RoleBarCard({ title, data }) {
 export default function AdminOverview() {
   const [stats, setStats] = useState(null);
   const [activity, setActivity] = useState([]);
-  const [upcoming, setUpcoming] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -94,22 +95,22 @@ export default function AdminOverview() {
       apiFetch("/users"),
       apiFetch("/audit-logs"),
       apiFetch("/reports/summary"),
-      apiFetch("/schedules"),
+      apiFetch("/notifications"),
     ])
-      .then(([users, auditLogs, caseSummary, schedules]) => {
+      .then(([users, auditLogs, caseSummary, deliveryHistory]) => {
         const byRole = {};
         for (const u of users) byRole[u.role] = (byRole[u.role] || 0) + 1;
 
         setStats({
           totalUsers: users.length,
-          activeUsers: users.filter((u) => u.status === "Active" || !u.status).length,
+          activeUsers: users.filter((u) => u.status === "Active").length,
           totalCases: caseSummary.total,
           activeCases: caseSummary.active,
           byRole,
           byStatus: caseSummary.byStatus,
         });
         setActivity(auditLogs.slice(0, 5));
-        setUpcoming(schedules.filter((s) => new Date(s.scheduled_at) >= new Date()).slice(0, 5));
+        setNotifications(deliveryHistory.slice(0, 5));
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -148,10 +149,10 @@ export default function AdminOverview() {
       </div>
     );
 
-  return <AdminOverviewContent stats={stats} activity={activity} upcoming={upcoming} />;
+  return <AdminOverviewContent stats={stats} activity={activity} notifications={notifications} />;
 }
 
-function AdminOverviewContent({ stats, activity, upcoming }) {
+function AdminOverviewContent({ stats, activity, notifications }) {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-1 items-stretch gap-3 min-[360px]:grid-cols-2 xl:grid-cols-4">
@@ -167,37 +168,38 @@ function AdminOverviewContent({ stats, activity, upcoming }) {
           subtitle="Breakdown of barangay cases by current status"
           data={stats.byStatus}
           centerTotal={stats.totalCases}
-          activeCount={stats.activeCases}
+          deltaValue={stats.activeCases}
+          deltaLabel=" Active"
         />
         <RoleBarCard title="Users by Role" data={Object.fromEntries(Object.entries(stats.byRole).map(([r, n]) => [SHORT_ROLE_LABELS[r] || ROLES[r] || r, n]))} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className="admin-panel">
-          <PanelHeading title="Upcoming Schedule" href="/dashboard/schedules" linkLabel="View calendar" />
+          <PanelHeading title="Notification Delivery" href="/dashboard/notifications" linkLabel="View notifications" />
 
-          {upcoming.length === 0 && <EmptyState icon="calendar" title="No upcoming events" description="Scheduled hearings and meetings will appear here." />}
+          {notifications.length === 0 && <EmptyState icon="bell" title="No notifications yet" description="Recent delivery activity will appear here." />}
 
-          {upcoming.length > 0 && (
+          {notifications.length > 0 && (
             <ul>
-              {upcoming.map((s) => (
-                <li key={s.id} className="border-t border-border first:border-t-0">
+              {notifications.map((notification) => (
+                <li key={notification.id} className="border-t border-border first:border-t-0">
                   <Link
-                    href={`/dashboard/cases/${s.complaint_id}`}
+                    href="/dashboard/notifications"
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary sm:px-5"
                   >
                     <span className="w-8 h-8 rounded-sm bg-[#e3eaf7] text-[#0038a8] flex items-center justify-center shrink-0">
-                      <Icon name="calendar" className="w-4 h-4" />
+                      <Icon name="bell" className="w-4 h-4" />
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block">{s.type}</span>
-                      {s.complaint?.reference_number && (
+                      <span className="block">{notification.channel} &middot; {notification.status}</span>
+                      {notification.complaint?.reference_number && (
                         <span className="ref-number text-foreground-muted text-xs block">
-                          {s.complaint.reference_number}
+                          {notification.complaint.reference_number}
                         </span>
                       )}
                     </span>
-                    <time dateTime={s.scheduled_at} className="text-xs tabular-nums text-foreground-muted">{timestamp.format(new Date(s.scheduled_at))}</time>
+                    <time dateTime={notification.created_at} className="text-xs tabular-nums text-foreground-muted">{timestamp.format(new Date(notification.created_at))}</time>
                   </Link>
                 </li>
               ))}

@@ -54,6 +54,8 @@ router.patch("/:id", requireAuth, requireRole("admin", "punong"), async (req, re
 
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
+
+  logAudit({ actorId: req.user.id, action: "Updated Lupon profile", module: "Lupon Profiles", complaintId: null });
 });
 
 router.delete("/:id", requireAuth, requireRole("admin", "punong"), async (req, res) => {

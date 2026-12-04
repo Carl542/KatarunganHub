@@ -20,14 +20,18 @@ describe("workflowDefinitions", () => {
     expect(getNextStage("Punong Barangay mediation", "Rescheduled")).toBe("Punong Barangay mediation");
   });
 
-  it("only allows punong to act on Punong Barangay mediation", () => {
+  it.each(LUPON_STAGES)("denies administrators access to %s", (stage) => {
+    expect(canActOnStage(stage, "admin")).toBe(false);
+  });
+
+  it("preserves Punong and Secretary access to mediation", () => {
     expect(canActOnStage("Punong Barangay mediation", "punong")).toBe(true);
-    expect(canActOnStage("Punong Barangay mediation", "secretary")).toBe(false);
+    expect(canActOnStage("Punong Barangay mediation", "secretary")).toBe(true);
     expect(canActOnStage("Punong Barangay mediation", "lupon")).toBe(false);
   });
 
-  it("only allows lupon to act on Pangkat conciliation", () => {
+  it("preserves Lupon and Punong access to conciliation", () => {
     expect(canActOnStage("Pangkat conciliation", "lupon")).toBe(true);
-    expect(canActOnStage("Pangkat conciliation", "punong")).toBe(false);
+    expect(canActOnStage("Pangkat conciliation", "punong")).toBe(true);
   });
 });

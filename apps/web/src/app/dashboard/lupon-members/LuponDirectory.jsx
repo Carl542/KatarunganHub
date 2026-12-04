@@ -8,7 +8,7 @@ function officialFields(official) {
   const position = official.position && official.position !== "Lupon Member"
     ? `Lupon Member (previous entry: ${official.position})`
     : "Lupon Member";
-  return [position, official.term, official.contact, official.availability, official.skill, official.membershipStatus || "Unknown"];
+  return [position, official.term, official.contact, official.availability, official.skill, official.membershipStatus || "Status unavailable"];
 }
 
 export default function LuponDirectory({ officials, total, query, onQueryChange, loading, error, onRetry, initialsFor }) {

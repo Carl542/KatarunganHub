@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
@@ -44,27 +44,41 @@ export default function LuponMembersPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState(null);
+  const pickerRequest = useRef(0);
 
-  function load() {
+  const loadEligible = useCallback(async () => {
+    const request = ++pickerRequest.current;
+    setPickerLoading(true);
+    setPickerError("");
+    try {
+      const officials = await apiFetch("/lupon-profiles/eligible-officials");
+      if (!Array.isArray(officials)) throw new Error("The API returned an invalid officials list.");
+      if (request === pickerRequest.current) setEligible(officials);
+    } catch (err) {
+      if (request === pickerRequest.current) {
+        setEligible([]);
+        setPickerError(err.status === 404
+          ? "The current API does not provide the eligible officials endpoint."
+          : err.message || "Could not load eligible officials.");
+      }
+    } finally {
+      if (request === pickerRequest.current) setPickerLoading(false);
+    }
+  }, []);
+
+  const load = useCallback(() => {
     setLoading(true);
     setLoadError("");
     apiFetch("/lupon-profiles")
       .then(setProfiles)
       .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
-    if (canManage) {
-      setPickerLoading(true);
-      setPickerError("");
-      apiFetch("/lupon-profiles/eligible-officials")
-        .then(setEligible)
-        .catch((err) => setPickerError(err.message))
-        .finally(() => setPickerLoading(false));
-    }
-  }
+    if (canManage) loadEligible();
+  }, [canManage, loadEligible]);
 
   useEffect(() => {
     load();
-  }, [canManage]);
+  }, [load]);
 
   function startEdit(p) {
     setEditingId(p.id);
@@ -89,6 +103,7 @@ export default function LuponMembersPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!editingId && !canRegister) return;
     setError("");
     setSubmitting(true);
     try {
@@ -136,15 +151,16 @@ export default function LuponMembersPage() {
     }
   }
 
-  const registered = new Set(profiles.map((record) => record.profile_id));
   const editingProfile = profiles.find((record) => record.id === editingId);
+  const canRegister = !pickerLoading && !pickerError && eligible.some((official) => official.id === form.profileId);
   const picker = {
-    officials: eligible.filter((official) => !registered.has(official.id)),
-    value: form.profileId,
+    officials: pickerLoading || pickerError ? [] : eligible,
+    value: editingId || canRegister ? form.profileId : "",
     onChange: (profileId) => setForm((previous) => ({ ...previous, profileId })),
     editingName: editingId ? editingProfile?.profile?.full_name || "Unlinked account" : undefined,
-    loading: !editingId && (pickerLoading || loading),
-    error: !editingId && (pickerError || loadError),
+    loading: !editingId && pickerLoading,
+    error: !editingId && pickerError,
+    onRetry: loadEligible,
   };
   const search = query.trim().toLowerCase();
   const filtered = profiles.filter((record) => [record.profile?.full_name, record.position, "Lupon Member"]
@@ -163,6 +179,7 @@ export default function LuponMembersPage() {
         form={form}
         setForm={setForm}
         picker={picker}
+        canRegister={canRegister}
         editingId={editingId}
         formError={error}
         submitting={submitting}
@@ -215,10 +232,7 @@ export default function LuponMembersPage() {
               Assign an existing barangay official and record their service details.
             </p>
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1 sm:col-span-2">
-                <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Barangay official</span>
-                <OfficialPicker {...picker} />
-              </label>
+              <OfficialPicker {...picker} className="sm:col-span-2" labelClassName="flex flex-col gap-1" />
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Membership</span>
                 <input value="Lupon Member" readOnly
@@ -279,7 +293,7 @@ export default function LuponMembersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || (!editingId && (!form.profileId || picker.loading || Boolean(picker.error)))}
+                  disabled={submitting || (!editingId && !canRegister)}
                   className="flex-1 bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium disabled:opacity-60"
                 >
                   {submitting ? "Saving…" : editingId ? "Update Lupon Profile" : "Add Lupon Profile"}
@@ -308,7 +322,7 @@ export default function LuponMembersPage() {
           {filtered.length > 0 && (
             <div className="p-4 flex flex-col gap-3">
               {filtered.map((p) => {
-                const status = p.membershipStatus || "Unknown";
+                const status = p.membershipStatus || "Status unavailable";
                 return (
                   <div key={p.id} className="border border-border rounded-sm p-4">
                     <div className="flex items-center gap-3 mb-3">

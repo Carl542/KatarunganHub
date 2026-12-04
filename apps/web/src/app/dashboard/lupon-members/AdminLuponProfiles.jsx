@@ -25,7 +25,7 @@ function Field({ label, icon, wide = false, children }) {
 function OfficialCard({ official, onEdit, onRemove, removing }) {
   const name = official.profile?.full_name || "Unassigned";
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  const status = official.membershipStatus || "Unknown";
+  const status = official.membershipStatus || "Status unavailable";
 
   return (
     <article className={styles.official}>
@@ -76,7 +76,7 @@ function OfficialCard({ official, onEdit, onRemove, removing }) {
 }
 
 export default function AdminLuponProfiles({
-  form, setForm, picker, editingId, formError, submitting, onSubmit, onClear,
+  form, setForm, picker, canRegister, editingId, formError, submitting, onSubmit, onClear,
   total, officials, query, onQueryChange, loading, loadError, removeError, onRetry, onEdit, onRemove, removingId,
 }) {
   const formHeading = useRef(null);
@@ -117,11 +117,7 @@ export default function AdminLuponProfiles({
             </div>
           </div>
           <form onSubmit={onSubmit} className={styles.form}>
-            <Field label={<>Barangay official <span aria-hidden="true" className="text-danger">*</span></>} wide>
-              <span className={styles.picker}>
-                <OfficialPicker {...picker} />
-              </span>
-            </Field>
+            <OfficialPicker {...picker} className={`${styles.fullWidth} ${styles.picker}`} labelClassName="grid min-w-0 gap-1" />
             <Field label="Membership">
               <input className={styles.control} value="Lupon Member" readOnly />
             </Field>
@@ -143,7 +139,7 @@ export default function AdminLuponProfiles({
             {formError && <p role="alert" className={`${styles.fullWidth} text-sm text-danger`}>{formError}</p>}
             <div className={`${styles.actions} ${styles.fullWidth}`}>
               <button type="button" onClick={onClear} className="admin-button admin-button-secondary">Clear</button>
-              <button type="submit" disabled={submitting || (!editingId && (!form.profileId || picker.loading || Boolean(picker.error)))} aria-busy={submitting} className={`admin-button admin-button-primary ${styles.submit}`}>
+              <button type="submit" disabled={submitting || (!editingId && !canRegister)} aria-busy={submitting} className={`admin-button admin-button-primary ${styles.submit}`}>
                 <Icon name={submitting ? "refresh-cw" : editingId ? "edit" : "plus"} className={submitting ? "motion-safe:animate-spin" : undefined} />
                 {submitting ? "Saving…" : editingId ? "Update Lupon Profile" : "Add Lupon Profile"}
               </button>

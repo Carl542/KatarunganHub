@@ -14,7 +14,7 @@ router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("lupon_profiles")
-    .select("*, profile:profiles(full_name, role, status)")
+    .select("*, profile:profiles!lupon_profiles_profile_id_fkey(full_name, role, status)")
     .order("created_at", { ascending: true });
 
   if (error) return res.status(500).json({ error: error.message });
@@ -24,9 +24,10 @@ router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
 
 router.get("/eligible-officials", requireAuth, requireRole(...MANAGERS), async (req, res) => {
   const { data, error } = await getSupabaseClient().from("profiles")
-    .select("id, full_name, role")
+    .select("id, full_name, role, lupon_profiles()")
     .eq("status", "Active")
     .in("role", ELIGIBLE_OFFICIAL_ROLES)
+    .is("lupon_profiles", null)
     .order("full_name");
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);

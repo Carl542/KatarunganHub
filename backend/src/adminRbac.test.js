@@ -62,4 +62,13 @@ describe("System Administrator case API boundaries", () => {
     profile.mockResolvedValue({ data: { role: "secretary", status: "Active" } });
     expect((await settings()).status).toBe(403);
   });
+
+  it("mounts the eligible officials GET route and requires authentication and management access", async () => {
+    const app = createApp();
+    const path = "/lupon-profiles/eligible-officials";
+    expect((await request(app).get(path)).status).toBe(401);
+    profile.mockResolvedValue({ data: { role: "secretary", status: "Active" } });
+    expect((await request(app).get(path).set("Authorization", "Bearer valid")).status).toBe(403);
+    expect(from.mock.calls).toEqual([["profiles"]]);
+  });
 });

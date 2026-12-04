@@ -97,14 +97,18 @@ describe("lupon profiles routes", () => {
     expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "Added Lupon profile", actor_id: "a1" }));
   });
 
-  it("lists active eligible officials for managers", async () => {
-    const roles = vi.fn(() => ({ order: async () => ({ data: [{ id: officialId, role: "lupon" }] }) }));
+  it("queries active eligible officials without a registered membership", async () => {
+    const withoutMembership = vi.fn(() => ({ order: async () => ({ data: [{ id: officialId, role: "lupon" }] }) }));
+    const roles = vi.fn(() => ({ is: withoutMembership }));
     const status = vi.fn(() => ({ in: roles }));
     mockAccounts.mockReturnValue({ eq: status });
     const res = await request(buildTestApp({ id: "p1", role: "punong" })).get("/lupon-profiles/eligible-officials");
     expect(res.status).toBe(200);
+    expect(res.body).toEqual([{ id: officialId, role: "lupon" }]);
+    expect(mockAccounts).toHaveBeenCalledWith("id, full_name, role, lupon_profiles()");
     expect(status).toHaveBeenCalledWith("status", "Active");
     expect(roles).toHaveBeenCalledWith("role", ["punong", "secretary", "lupon"]);
+    expect(withoutMembership).toHaveBeenCalledWith("lupon_profiles", null);
   });
 
   it("lets a secretary read the directory but blocks eligibility lookup", async () => {
@@ -166,12 +170,14 @@ describe("lupon profiles routes", () => {
     const active = { role: "lupon", status: "Active" };
     mockSelect.mockReturnValue({ order: async () => ({ data: [
       { profile: active }, { profile: { ...active, status: "Inactive" } }, { profile: null },
+      { profile: { ...active, status: null } },
       { profile: { ...active, role: "respondent" } },
       { profile: active, term: "1990-1993" }, { profile: active, term: "2090-2093" }, { profile: active, term: "Legacy term" },
     ] }) });
     const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/lupon-profiles");
     expect(res.body.map((row) => row.membershipStatus)).toEqual([
-      "Active", "Inactive", "Unlinked", "Ineligible", "Term ended", "Term upcoming", "Term unverified",
+      "Active", "Inactive", "Unlinked", "Account status unavailable", "Ineligible",
+      "Term ended", "Term upcoming", "Term unverified",
     ]);
   });
 

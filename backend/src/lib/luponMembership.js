@@ -12,7 +12,7 @@ const FIELDS = {
 
 export function membershipStatus({ profile, term }, year) {
   if (!profile) return "Unlinked";
-  if (profile.status !== "Active") return profile.status === "Inactive" ? "Inactive" : "Unknown";
+  if (profile.status !== "Active") return profile.status === "Inactive" ? "Inactive" : "Account status unavailable";
   if (!ELIGIBLE_OFFICIAL_ROLES.includes(profile.role)) return "Ineligible";
   if (!term?.trim()) return "Active";
   const range = term.trim().match(TERM);

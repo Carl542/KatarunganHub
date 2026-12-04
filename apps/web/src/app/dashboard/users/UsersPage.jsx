@@ -4,12 +4,16 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { ROLES } from "@/lib/roles";
 import Icon from "@/components/Icon";
+import { useCurrentProfile } from "@/lib/useCurrentProfile";
+import AccountDialog from "./AccountDialog";
 import UserAccountsTable from "./UserAccountsTable";
 import styles from "./UserAccounts.module.css";
 
 const ALL_ROLE_OPTIONS = ["admin", "punong", "secretary", "lupon", "complainant", "respondent"];
 
 export default function UsersPage() {
+  const currentUserId = useCurrentProfile()?.id;
+  const [accountDialog, setAccountDialog] = useState(null);
   const [users, setUsers] = useState([]);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -36,20 +40,19 @@ export default function UsersPage() {
   }, []);
 
   async function updateUser(id, changes) {
+    const updated = await apiFetch(`/users/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+    setUsers((current) => current.map((user) => user.id === id ? { ...user, ...updated, email: user.email } : user));
+  }
+
+  async function handleStatusChange(user) {
+    const deactivating = user.status !== "Inactive";
+    if (deactivating && !window.confirm(`Deactivate ${user.full_name}? They will lose dashboard and API access.`)) return;
+    setError("");
     try {
-      await apiFetch(`/users/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
-      load();
+      await updateUser(user.id, { status: deactivating ? "Inactive" : "Active" });
     } catch (err) {
       setError(err.message);
     }
-  }
-
-  function savePhoneNumber(id, value) {
-    if (value.trim()) updateUser(id, { phone_number: value.trim() });
-  }
-
-  function saveFullName(id, value) {
-    if (value.trim()) updateUser(id, { full_name: value.trim() });
   }
 
   async function handleResetPassword(user) {
@@ -98,15 +101,17 @@ export default function UsersPage() {
     setAddForm({ fullName: "", email: "", phoneNumber: "", role: "complainant" });
   }
 
+  const activeAdminCount = users.filter((user) => user.role === "admin" && user.status === "Active").length;
+  const searchTerm = query.trim().toLowerCase();
   const filteredUsers = users.filter((u) => {
     if (roleFilter !== "all" && u.role !== roleFilter) return false;
-    if (!query) return true;
-    const q = query.toLowerCase();
+    if (!searchTerm) return true;
     return (
-      (u.full_name || "").toLowerCase().includes(q) ||
-      (u.role || "").toLowerCase().includes(q) ||
-      (u.email || "").toLowerCase().includes(q) ||
-      (u.phone_number || "").toLowerCase().includes(q)
+      (u.full_name || "").toLowerCase().includes(searchTerm) ||
+      (ROLES[u.role] || "").toLowerCase().includes(searchTerm) ||
+      (u.role || "").toLowerCase().includes(searchTerm) ||
+      (u.email || "").toLowerCase().includes(searchTerm) ||
+      (u.phone_number || "").toLowerCase().includes(searchTerm)
     );
   });
 
@@ -141,7 +146,7 @@ export default function UsersPage() {
             <input
               type="search"
               aria-label="Search accounts"
-              placeholder="Search by name or email…"
+              placeholder="Search name, login ID, or phone"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className={styles.control}
@@ -270,17 +275,28 @@ export default function UsersPage() {
       )}
 
       {loading && <p className="text-foreground-muted">Loading user accounts…</p>}
-      {error && <p className="text-danger">{error}</p>}
+      {error && <p role="alert" className="text-danger">{error}</p>}
 
-      {(!loading || users.length > 0) && !error && (
+      {(!loading || users.length > 0) && (!error || users.length > 0) && (
         <UserAccountsTable
           users={filteredUsers}
-          roles={ALL_ROLE_OPTIONS}
-          onSaveName={saveFullName}
-          onSavePhone={savePhoneNumber}
-          onUpdate={updateUser}
+          currentUserId={currentUserId}
+          activeAdminCount={activeAdminCount}
+          onView={(user) => setAccountDialog({ user, mode: "view" })}
+          onEdit={(user) => setAccountDialog({ user, mode: "edit" })}
+          onStatus={handleStatusChange}
           onReset={handleResetPassword}
           resettingId={resettingId}
+        />
+      )}
+      {accountDialog && (
+        <AccountDialog
+          {...accountDialog}
+          roles={ALL_ROLE_OPTIONS}
+          canChangeRole={accountDialog.user.id !== currentUserId
+            && (accountDialog.user.role !== "admin" || accountDialog.user.status !== "Active" || activeAdminCount > 1)}
+          onClose={() => setAccountDialog(null)}
+          onSave={updateUser}
         />
       )}
     </div>

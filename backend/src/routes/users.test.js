@@ -7,10 +7,11 @@ const mockUpdate = vi.fn();
 const mockInsert = vi.fn();
 const mockCreateUser = vi.fn();
 const mockResetPassword = vi.fn();
+const mockListUsers = vi.fn();
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    auth: { admin: { createUser: mockCreateUser, updateUserById: mockResetPassword } },
+    auth: { admin: { createUser: mockCreateUser, updateUserById: mockResetPassword, listUsers: mockListUsers } },
     from: (table) => {
       if (table === "profiles") return { select: mockSelect, update: mockUpdate, insert: mockInsert };
       return {};
@@ -43,6 +44,7 @@ describe("users admin routes", () => {
     mockInsert.mockReset();
     mockCreateUser.mockReset();
     mockResetPassword.mockReset();
+    mockListUsers.mockReset();
   });
 
   it("rejects GET /users for non-admin", async () => {
@@ -71,10 +73,55 @@ describe("users admin routes", () => {
     mockSelect.mockReturnValue({
       order: () => Promise.resolve({ data: [{ id: "p1" }, { id: "p2" }], error: null }),
     });
+    mockListUsers.mockResolvedValue({ data: { users: [{ id: "p1", email: "acct@example.com" }] }, error: null });
 
     const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/users");
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(2);
+    expect(res.body).toEqual([{ id: "p1", email: "acct@example.com" }, { id: "p2", email: null }]);
+  });
+
+  it("finds the existing login identifier on later Auth pages", async () => {
+    const identifier = "resident.1796389200000@resident.katarunganhub.local";
+    mockSelect.mockReturnValue({ order: async () => ({ data: [{ id: "p1" }] }) });
+    mockListUsers.mockResolvedValueOnce({ data: { users: Array.from({ length: 200 }, (_, n) => ({ id: `other-${n}` })) } })
+      .mockResolvedValueOnce({ data: { users: [{ id: "p1", email: identifier }] } });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/users");
+    expect(res.body).toEqual([{ id: "p1", email: identifier }]);
+    expect(mockListUsers).toHaveBeenLastCalledWith({ page: 2, perPage: 200 });
+  });
+
+  it("reports Auth lookup failure instead of displaying missing identifiers", async () => {
+    mockSelect.mockReturnValue({ order: async () => ({ data: [{ id: "p1" }] }) });
+    mockListUsers.mockResolvedValue({ error: { message: "Unavailable" } });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/users");
+    expect(res.status).toBe(502);
+  });
+
+  it.each([{ status: "Inactive" }, { role: "lupon" }])("reports the last-admin database guard for %j", async (changes) => {
+    mockUpdate.mockReturnValue({ eq: () => ({ select: () => ({
+      single: async () => ({ error: { code: "PT409", message: "At least one active System Administrator must remain." } }),
+    }) }) });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).patch("/users/a2").send(changes);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/one active System Administrator/);
+  });
+
+  it("clears a phone number without changing the existing login identifier", async () => {
+    mockUpdate.mockReturnValue({ eq: () => ({ select: () => ({
+      single: async () => ({ data: { id: "p1", phone_number: null }, error: null }),
+    }) }) });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .patch("/users/p1").send({ phone_number: "", email: "ignored@example.com" });
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith({ phone_number: null });
+    expect(mockCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty name before writing account data", async () => {
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .patch("/users/p1").send({ full_name: " " });
+    expect(res.status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects PATCH /users/:id for non-admin", async () => {

@@ -20,18 +20,19 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
 
   if (error) return res.status(500).json({ error: error.message });
 
-  // Attach emails from Supabase Auth list Users
-  try {
-    const { data: authData } = await supabase.auth.admin.listUsers();
-    const emailMap = new Map((authData?.users || []).map((u) => [u.id, u.email]));
-    const merged = profiles.map((p) => ({
-      ...p,
-      email: emailMap.get(p.id) || p.email || null,
-    }));
-    return res.json(merged);
-  } catch (authErr) {
-    return res.json(profiles);
+  const emails = new Map();
+  const perPage = 200;
+  for (let page = 1; profiles.length > 0; page += 1) {
+    const { data, error: authError } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (authError) return res.status(502).json({ error: "Could not load account login identifiers" });
+    for (const user of data.users) emails.set(user.id, user.email);
+    if (data.users.length < perPage) break;
   }
+
+  res.json(profiles.map((profile) => ({
+    ...profile,
+    email: emails.get(profile.id) || profile.email || null,
+  })));
 });
 
 router.get(
@@ -123,7 +124,7 @@ router.post("/:id/reset-password", requireAuth, requireRole("admin", "secretary"
 });
 
 router.patch("/:id", requireAuth, requireRole("admin"), async (req, res) => {
-  const { role, status, phone_number, full_name } = req.body;
+  const { role, status, phone_number, full_name } = req.body ?? {};
   if ((role !== undefined && !ACCOUNT_ROLES.includes(role))
     || (status !== undefined && !ACCOUNT_STATUSES.includes(status))) {
     return res.status(400).json({ error: "Invalid account role or status" });
@@ -131,12 +132,16 @@ router.patch("/:id", requireAuth, requireRole("admin"), async (req, res) => {
   if (req.params.id === req.user.id && ((role && role !== "admin") || status === "Inactive")) {
     return res.status(403).json({ error: "You cannot remove your own administrative access" });
   }
+  if ((full_name !== undefined && (typeof full_name !== "string" || !full_name.trim()))
+    || (phone_number !== undefined && phone_number !== null && typeof phone_number !== "string")) {
+    return res.status(400).json({ error: "A name and valid phone field are required when editing those fields" });
+  }
 
   const updates = {};
   if (role) updates.role = role;
   if (status) updates.status = status;
-  if (phone_number !== undefined) updates.phone_number = phone_number;
-  if (full_name) updates.full_name = full_name;
+  if (phone_number !== undefined) updates.phone_number = phone_number?.trim() || null;
+  if (full_name !== undefined) updates.full_name = full_name.trim();
   if (!Object.keys(updates).length) return res.status(400).json({ error: "No account changes provided" });
 
   const supabase = getSupabaseClient();
@@ -147,6 +152,8 @@ router.patch("/:id", requireAuth, requireRole("admin"), async (req, res) => {
     .select()
     .single();
 
+  if (error?.code === "PT409") return res.status(409).json({ error: error.message });
+  if (error?.code === "PGRST116") return res.status(404).json({ error: "Account not found" });
   if (error) return res.status(500).json({ error: error.message });
   res.json(data);
 

@@ -1,48 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { ROLES } from "@/lib/roles";
-import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import styles from "./UserAccounts.module.css";
 
-const COLUMNS = ["Name", "Login Email", "Role", "Phone Number", "Status", "Actions"];
+const COLUMNS = ["Name", "Login Email / ID", "Role", "Phone Number", "Status", "Actions"];
 
 function initialsFor(name) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 }
 
-function NameField({ user, onSave }) {
-  const name = user.full_name || "";
-  const input = useRef(null);
-  const [showHint, setShowHint] = useState(false);
-
-  function showFullName() {
-    const field = input.current;
-    setShowHint(name && field.value === name && field.scrollWidth > field.clientWidth);
-  }
-
-  return (
-    <div className={styles.nameCell} onPointerEnter={showFullName} onPointerLeave={() => setShowHint(false)}>
-      <span className={styles.avatar} aria-hidden="true">{initialsFor(name)}</span>
-      <input
-        ref={input}
-        key={name}
-        defaultValue={name}
-        aria-label={`Edit name for ${name || "this account"}`}
-        onFocus={showFullName}
-        onChange={() => setShowHint(false)}
-        onKeyDown={(event) => { if (event.key === "Escape") setShowHint(false); }}
-        onBlur={(event) => {
-          setShowHint(false);
-          if (event.target.value !== name) onSave(user.id, event.target.value);
-        }}
-        className={`${styles.control} ${styles.inlineEdit}`}
-      />
-      {showHint && <span aria-hidden="true" className={styles.nameHint}>{name}</span>}
-    </div>
-  );
-}
-
-function ActionsMenu({ user, resetting, onUpdate, onReset, isCurrentUser }) {
+function ActionsMenu({ user, resetting, onStatus, onReset, onView, onEdit, canDeactivate }) {
   const id = useId();
   const trigger = useRef(null);
   const popover = useRef(null);
@@ -131,7 +98,15 @@ function ActionsMenu({ user, resetting, onUpdate, onReset, isCurrentUser }) {
         </svg>
       </button>
       <div ref={popover} id={id} popover="auto" role="menu" aria-label={`Account actions for ${name}`} className={styles.actionMenu} onToggle={(event) => setOpen(event.newState === "open")} onKeyDown={handleMenuKeys}>
-        <button type="button" role="menuitem" tabIndex={-1} disabled={isCurrentUser} onClick={() => { close(); onUpdate(user.id, { status: inactive ? "Active" : "Inactive" }); }}>
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); onView(user); }}>
+          <Icon name="eye" className="size-4 shrink-0" />
+          View Account
+        </button>
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); onEdit(user); }}>
+          <Icon name="edit" className="size-4 shrink-0" />
+          Edit Account
+        </button>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={!inactive && !canDeactivate} onClick={() => { close(); onStatus(user); }}>
           <Icon name={inactive ? "check-circle" : "x-circle"} className="size-4 shrink-0" />
           {inactive ? "Activate" : "Deactivate"}
         </button>
@@ -148,8 +123,7 @@ function Cell({ label, children }) {
   return <td role="cell"><span className={styles.mobileLabel} aria-hidden="true">{label}</span>{children}</td>;
 }
 
-export default function UserAccountsTable({ users, roles, onSaveName, onSavePhone, onUpdate, onReset, resettingId }) {
-  const currentUserId = useCurrentProfile()?.id;
+export default function UserAccountsTable({ users, onStatus, onReset, onView, onEdit, resettingId, currentUserId, activeAdminCount }) {
   if (users.length === 0) return <p role="status" className={styles.empty}>No accounts match the current filters.</p>;
 
   return (
@@ -161,34 +135,31 @@ export default function UserAccountsTable({ users, roles, onSaveName, onSavePhon
         </thead>
         <tbody role="rowgroup">
           {users.map((user) => {
-            const name = user.full_name || "this account";
-            const phone = user.phone_number || "";
+            const name = user.full_name || "Unnamed account";
+            const phone = user.phone_number?.trim();
+            const generatedId = /^[a-z0-9-]+\.\d+@resident\.katarunganhub\.local$/i.test(user.email ?? "");
+            const canDeactivate = user.id !== currentUserId && (user.role !== "admin" || activeAdminCount > 1);
             return (
               <tr key={user.id} role="row">
-                <Cell label="Name"><NameField user={user} onSave={onSaveName} /></Cell>
-                <Cell label="Login Email">
-                  <span className={styles.email}>{user.email || <span className="italic text-foreground-muted">No email set</span>}</span>
+                <Cell label="Name">
+                  <div className={styles.nameCell}>
+                    <span className={styles.avatar} aria-hidden="true">{initialsFor(name)}</span>
+                    <span className={styles.name} title={name}>{name}</span>
+                  </div>
                 </Cell>
-                <Cell label="Role">
-                  <select value={user.role} disabled={user.id === currentUserId} aria-label={`Role for ${name}`} title={ROLES[user.role]} onChange={(event) => onUpdate(user.id, { role: event.target.value })} className={`${styles.control} ${styles.roleControl}`}>
-                    {roles.map((role) => <option key={role} value={role}>{ROLES[role]}</option>)}
-                  </select>
+                <Cell label="Login Email / ID">
+                  <span className={styles.email} title={generatedId ? undefined : user.email || undefined}>
+                    {generatedId ? "System-generated ID" : user.email || "Not provided"}
+                  </span>
                 </Cell>
-                <Cell label="Phone Number">
-                  <input
-                    key={phone}
-                    defaultValue={phone}
-                    inputMode="tel"
-                    aria-label={`Phone number for ${name}`}
-                    placeholder="Add phone…"
-                    onBlur={(event) => { if (event.target.value !== phone) onSavePhone(user.id, event.target.value); }}
-                    className={`${styles.control} ${styles.inlineEdit}`}
-                  />
-                </Cell>
+                <Cell label="Role">{ROLES[user.role] || user.role}</Cell>
+                <Cell label="Phone Number"><span className={!phone ? "text-foreground-muted" : undefined}>{phone || "Not provided"}</span></Cell>
                 <Cell label="Status">
                   <span className={`${styles.status} ${user.status === "Inactive" ? styles.inactive : styles.active}`}>{user.status || "Active"}</span>
                 </Cell>
-                <Cell label="Actions"><ActionsMenu user={user} isCurrentUser={user.id === currentUserId} resetting={resettingId === user.id} onUpdate={onUpdate} onReset={onReset} /></Cell>
+                <Cell label="Actions">
+                  <ActionsMenu user={user} canDeactivate={canDeactivate} resetting={resettingId === user.id} {...{ onStatus, onView, onEdit, onReset }} />
+                </Cell>
               </tr>
             );
           })}

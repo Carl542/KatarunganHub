@@ -3,15 +3,13 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
-import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
 import AdminLuponProfiles from "./AdminLuponProfiles";
 import LuponDirectory from "./LuponDirectory";
+import OfficialPicker from "./OfficialPicker";
 
-const LUPON_ELIGIBLE_ROLES = ["admin", "punong", "secretary", "lupon"];
 const EMPTY_FORM = {
   profileId: "",
-  position: "Lupon Member",
   term: "",
   contact: "",
   availability: "",
@@ -31,9 +29,12 @@ function initialsFor(fullName) {
 export default function LuponMembersPage() {
   const profile = useCurrentProfile();
   const isAdmin = profile?.role === "admin";
-  const canManage = profile && ["admin", "punong"].includes(profile.role);
+  const canManage = ["admin", "punong"].includes(profile?.role);
 
   const [profiles, setProfiles] = useState([]);
+  const [eligible, setEligible] = useState([]);
+  const [pickerLoading, setPickerLoading] = useState(true);
+  const [pickerError, setPickerError] = useState("");
   const [query, setQuery] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -51,17 +52,24 @@ export default function LuponMembersPage() {
       .then(setProfiles)
       .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
+    if (canManage) {
+      setPickerLoading(true);
+      setPickerError("");
+      apiFetch("/lupon-profiles/eligible-officials")
+        .then(setEligible)
+        .catch((err) => setPickerError(err.message))
+        .finally(() => setPickerLoading(false));
+    }
   }
 
   useEffect(() => {
     load();
-  }, []);
+  }, [canManage]);
 
   function startEdit(p) {
     setEditingId(p.id);
     setForm({
       profileId: p.profile_id,
-      position: p.position || "Lupon Member",
       term: p.term || "",
       contact: p.contact || "",
       availability: p.availability || "",
@@ -84,10 +92,23 @@ export default function LuponMembersPage() {
     setError("");
     setSubmitting(true);
     try {
+      const { profileId, ...details } = form;
       if (editingId) {
-        await apiFetch(`/lupon-profiles/${editingId}`, { method: "PATCH", body: JSON.stringify(form) });
+        if (!editingProfile) throw new Error("Lupon profile not found.");
+        const original = {
+          term: editingProfile.term,
+          contact: editingProfile.contact,
+          availability: editingProfile.availability,
+          skill: editingProfile.skill,
+          conflictNotes: editingProfile.conflict_notes,
+        };
+        const changes = Object.fromEntries(Object.entries(details)
+          .filter(([key, value]) => value.trim() !== (original[key] || "").trim()));
+        if (Object.keys(changes).length) {
+          await apiFetch(`/lupon-profiles/${editingId}`, { method: "PATCH", body: JSON.stringify(changes) });
+        }
       } else {
-        await apiFetch("/lupon-profiles", { method: "POST", body: JSON.stringify(form) });
+        await apiFetch("/lupon-profiles", { method: "POST", body: JSON.stringify({ profileId, ...details }) });
       }
       clearForm();
       load();
@@ -99,14 +120,12 @@ export default function LuponMembersPage() {
   }
 
   async function handleRemove(id) {
-    if (!confirm("Remove this Lupon profile? This cannot be undone.")) return;
+    const name = profiles.find((record) => record.id === id)?.profile?.full_name;
+    if (!confirm(`Remove the Lupon profile for ${name || "this official"}? Their user account and case assignments will be kept.`)) return;
     if (isAdmin) setRemoveError("");
     setRemovingId(id);
     try {
-      await apiFetch(`/lupon-profiles/${id}`, { method: "DELETE" }).catch((err) => {
-        // Successful removal returns 204, while apiFetch expects a JSON body.
-        if (!isAdmin || !(err instanceof SyntaxError)) throw err;
-      });
+      await apiFetch(`/lupon-profiles/${id}`, { method: "DELETE" });
       if (editingId === id) clearForm();
       load();
     } catch (err) {
@@ -117,10 +136,19 @@ export default function LuponMembersPage() {
     }
   }
 
-  const filtered = profiles.filter((p) => {
-    const q = (profile?.role === "secretary" ? query.trim() : query).toLowerCase();
-    return (p.profile?.full_name || "").toLowerCase().includes(q) || (p.position || "").toLowerCase().includes(q);
-  });
+  const registered = new Set(profiles.map((record) => record.profile_id));
+  const editingProfile = profiles.find((record) => record.id === editingId);
+  const picker = {
+    officials: eligible.filter((official) => !registered.has(official.id)),
+    value: form.profileId,
+    onChange: (profileId) => setForm((previous) => ({ ...previous, profileId })),
+    editingName: editingId ? editingProfile?.profile?.full_name || "Unlinked account" : undefined,
+    loading: !editingId && (pickerLoading || loading),
+    error: !editingId && (pickerError || loadError),
+  };
+  const search = query.trim().toLowerCase();
+  const filtered = profiles.filter((record) => [record.profile?.full_name, record.position, "Lupon Member"]
+    .some((value) => value?.toLowerCase().includes(search)));
 
   if (profile?.role === "secretary") {
     return (
@@ -134,7 +162,7 @@ export default function LuponMembersPage() {
       <AdminLuponProfiles
         form={form}
         setForm={setForm}
-        eligibleRoles={LUPON_ELIGIBLE_ROLES}
+        picker={picker}
         editingId={editingId}
         formError={error}
         submitting={submitting}
@@ -160,7 +188,7 @@ export default function LuponMembersPage() {
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold">Lupon Profiles</h1>
-          <p className="text-sm text-foreground-muted mt-1">Manage Lupon and Pangkat member records.</p>
+          <p className="text-sm text-foreground-muted mt-1">Manage standing Lupon membership records.</p>
         </div>
         {profiles.length > 0 && (
           <div className="relative w-full sm:w-64">
@@ -189,25 +217,13 @@ export default function LuponMembersPage() {
             <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Barangay official</span>
-                <UserPicker
-                  required
-                  roles={LUPON_ELIGIBLE_ROLES}
-                  value={form.profileId}
-                  onChange={(v) => setForm({ ...form, profileId: v })}
-                  placeholder="Select official"
-                />
+                <OfficialPicker {...picker} />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Position</span>
-                <select
-                  value={form.position}
-                  onChange={(e) => setForm({ ...form, position: e.target.value })}
+                <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Membership</span>
+                <input value="Lupon Member" readOnly
                   className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
-                >
-                  <option>Pangkat Chairperson</option>
-                  <option>Pangkat Secretary</option>
-                  <option>Lupon Member</option>
-                </select>
+                />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Term</span>
@@ -263,7 +279,7 @@ export default function LuponMembersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || (!editingId && (!form.profileId || picker.loading || Boolean(picker.error)))}
                   className="flex-1 bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium disabled:opacity-60"
                 >
                   {submitting ? "Saving…" : editingId ? "Update Lupon Profile" : "Add Lupon Profile"}
@@ -292,7 +308,7 @@ export default function LuponMembersPage() {
           {filtered.length > 0 && (
             <div className="p-4 flex flex-col gap-3">
               {filtered.map((p) => {
-                const isActive = p.profile?.status === "Active" || !p.profile?.status;
+                const status = p.membershipStatus || "Unknown";
                 return (
                   <div key={p.id} className="border border-border rounded-sm p-4">
                     <div className="flex items-center gap-3 mb-3">
@@ -305,11 +321,12 @@ export default function LuponMembersPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-medium truncate">{p.profile?.full_name || "Unassigned"}</p>
-                          <span className={`stamp ${isActive ? "text-accent" : "text-foreground-muted"}`}>
-                            {p.profile?.status || "Active"}
+                          <span className={`stamp ${status === "Active" ? "text-accent" : "text-foreground-muted"}`}>
+                            {status}
                           </span>
                         </div>
-                        <span className="stamp text-primary mt-1 inline-block">{p.position}</span>
+                        <span className="stamp text-primary mt-1 inline-block">Lupon Member</span>
+                        {p.position && p.position !== "Lupon Member" && <p className="text-xs text-foreground-muted">Previous entry: {p.position}</p>}
                       </div>
                     </div>
                     <dl className="text-sm space-y-1">

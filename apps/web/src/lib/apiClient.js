@@ -32,7 +32,7 @@ export async function apiFetch(path, options = {}) {
     throw new Error(body.error || `Request failed: ${res.status}`);
   }
 
-  return res.json();
+  return res.status === 204 ? undefined : res.json();
 }
 
 export async function apiDownload(path, filename) {

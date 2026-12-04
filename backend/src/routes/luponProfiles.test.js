@@ -6,6 +6,9 @@ const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
+const mockAccounts = vi.fn();
+const mockAudit = vi.fn();
+const officialId = "00000000-0000-4000-8000-000000000012";
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -13,6 +16,8 @@ vi.mock("@supabase/supabase-js", () => ({
       if (table === "lupon_profiles") {
         return { select: mockSelect, insert: mockInsert, update: mockUpdate, delete: mockDelete };
       }
+      if (table === "profiles") return { select: mockAccounts };
+      if (table === "audit_logs") return { insert: mockAudit };
       return {};
     },
   }),
@@ -42,6 +47,11 @@ describe("lupon profiles routes", () => {
     mockInsert.mockReset();
     mockUpdate.mockReset();
     mockDelete.mockReset();
+    mockAccounts.mockReset();
+    mockAudit.mockReset();
+    mockAccounts.mockReturnValue({ eq: () => ({
+      maybeSingle: async () => ({ data: { role: "lupon", status: "Active" } }),
+    }) });
   });
 
   it("allows any staff role to list profiles", async () => {
@@ -79,8 +89,62 @@ describe("lupon profiles routes", () => {
     });
     const res = await request(buildTestApp({ id: "a1", role: "admin" }))
       .post("/lupon-profiles")
-      .send({ profileId: "p1", position: "Member" });
+      .send({ profileId: officialId, term: "2025–2027", contact: "+63 917 123 4567", availability: " Evening " });
     expect(res.status).toBe(201);
+    expect(mockInsert).toHaveBeenCalledWith({
+      profile_id: officialId, position: "Lupon Member", term: "2025-2027", contact: "+63 917 123 4567", availability: "Evening",
+    });
+    expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "Added Lupon profile", actor_id: "a1" }));
+  });
+
+  it("lists active eligible officials for managers", async () => {
+    const roles = vi.fn(() => ({ order: async () => ({ data: [{ id: officialId, role: "lupon" }] }) }));
+    const status = vi.fn(() => ({ in: roles }));
+    mockAccounts.mockReturnValue({ eq: status });
+    const res = await request(buildTestApp({ id: "p1", role: "punong" })).get("/lupon-profiles/eligible-officials");
+    expect(res.status).toBe(200);
+    expect(status).toHaveBeenCalledWith("status", "Active");
+    expect(roles).toHaveBeenCalledWith("role", ["punong", "secretary", "lupon"]);
+  });
+
+  it("lets a secretary read the directory but blocks eligibility lookup", async () => {
+    mockSelect.mockReturnValue({ order: async () => ({ data: [] }) });
+    const app = buildTestApp({ id: "s1", role: "secretary" });
+    expect((await request(app).get("/lupon-profiles")).status).toBe(200);
+    expect((await request(app).get("/lupon-profiles/eligible-officials")).status).toBe(403);
+    expect(mockAccounts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { role: "admin", status: "Active" },
+    { role: "complainant", status: "Active" },
+    { role: "lupon", status: "Inactive" },
+    null,
+  ])("rejects ineligible account data %j before insert", async (data) => {
+    mockAccounts.mockReturnValue({ eq: () => ({ maybeSingle: async () => ({ data }) }) });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .post("/lupon-profiles").send({ profileId: officialId });
+    expect(res.status).toBe(422);
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockAudit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { position: "Pangkat Chairperson" }, { term: "2027-2025" }, { contact: "abc" },
+    { availability: ["weekday"] }, { skill: "x".repeat(161) }, { conflictNotes: "x".repeat(1001) },
+  ])("rejects invalid registration details before lookup", async (invalid) => {
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .post("/lupon-profiles").send({ profileId: officialId, ...invalid });
+    expect(res.status).toBe(400);
+    expect(mockAccounts).not.toHaveBeenCalled();
+  });
+
+  it("returns a conflict for a duplicate official", async () => {
+    mockInsert.mockReturnValue({ select: () => ({ single: async () => ({ error: { code: "23505" } }) }) });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" }))
+      .post("/lupon-profiles").send({ profileId: officialId });
+    expect(res.status).toBe(409);
+    expect(mockAudit).not.toHaveBeenCalled();
   });
 
   it("joins the linked profile's account status too", async () => {
@@ -98,6 +162,19 @@ describe("lupon profiles routes", () => {
     expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("status"));
   });
 
+  it("reports membership status from the account and recognized term dates", async () => {
+    const active = { role: "lupon", status: "Active" };
+    mockSelect.mockReturnValue({ order: async () => ({ data: [
+      { profile: active }, { profile: { ...active, status: "Inactive" } }, { profile: null },
+      { profile: { ...active, role: "respondent" } },
+      { profile: active, term: "1990-1993" }, { profile: active, term: "2090-2093" }, { profile: active, term: "Legacy term" },
+    ] }) });
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).get("/lupon-profiles");
+    expect(res.body.map((row) => row.membershipStatus)).toEqual([
+      "Active", "Inactive", "Unlinked", "Ineligible", "Term ended", "Term upcoming", "Term unverified",
+    ]);
+  });
+
   it("rejects non admin/punong from updating a profile", async () => {
     const res = await request(buildTestApp({ id: "s1", role: "secretary" }))
       .patch("/lupon-profiles/lp1")
@@ -109,17 +186,25 @@ describe("lupon profiles routes", () => {
     mockUpdate.mockReturnValue({
       eq: () => ({
         select: () => ({
-          single: () => Promise.resolve({ data: { id: "lp1", position: "Pangkat Secretary" }, error: null }),
+          maybeSingle: () => Promise.resolve({ data: { id: "lp1", position: "Pangkat Secretary", skill: "Family mediation" }, error: null }),
         }),
       }),
     });
 
     const res = await request(buildTestApp({ id: "p1", role: "punong" }))
       .patch("/lupon-profiles/lp1")
-      .send({ position: "Pangkat Secretary" });
+      .send({ skill: "Family mediation" });
 
     expect(res.status).toBe(200);
     expect(res.body.position).toBe("Pangkat Secretary");
+    expect(mockUpdate).toHaveBeenCalledWith({ skill: "Family mediation" });
+    expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "Updated Lupon profile" }));
+  });
+
+  it.each([{ profileId: officialId }, { position: "Pangkat Secretary" }])("blocks changes to a profile's official or position", async (data) => {
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).patch("/lupon-profiles/lp1").send(data);
+    expect(res.status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects non admin/punong from removing a profile", async () => {
@@ -128,11 +213,19 @@ describe("lupon profiles routes", () => {
   });
 
   it("allows admin to remove a profile", async () => {
-    mockDelete.mockReturnValue({ eq: () => Promise.resolve({ error: null }) });
+    mockDelete.mockReturnValue({ eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: "lp1" } }) }) }) });
 
     const res = await request(buildTestApp({ id: "a1", role: "admin" })).delete("/lupon-profiles/lp1");
 
     expect(res.status).toBe(204);
     expect(mockDelete).toHaveBeenCalled();
+    expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "Removed Lupon profile" }));
+  });
+
+  it("returns 404 without an audit entry when removal finds no profile", async () => {
+    mockDelete.mockReturnValue({ eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: null }) }) }) });
+    const res = await request(buildTestApp({ id: "p1", role: "punong" })).delete("/lupon-profiles/lp1");
+    expect(res.status).toBe(404);
+    expect(mockAudit).not.toHaveBeenCalled();
   });
 });

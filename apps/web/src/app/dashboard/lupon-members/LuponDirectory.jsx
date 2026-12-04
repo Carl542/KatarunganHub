@@ -5,7 +5,10 @@ import styles from "./LuponDirectory.module.css";
 const columns = ["Official", "Position / Role", "Term", "Contact", "Availability", "Specialization", "Status", "Actions"];
 
 function officialFields(official) {
-  return [official.position, official.term, official.contact, official.availability, official.skill, official.profile?.status || "Unknown"];
+  const position = official.position && official.position !== "Lupon Member"
+    ? `Lupon Member (previous entry: ${official.position})`
+    : "Lupon Member";
+  return [position, official.term, official.contact, official.availability, official.skill, official.membershipStatus || "Unknown"];
 }
 
 export default function LuponDirectory({ officials, total, query, onQueryChange, loading, error, onRetry, initialsFor }) {
@@ -24,7 +27,7 @@ export default function LuponDirectory({ officials, total, query, onQueryChange,
       <div className={styles.heading}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Lupon Directory</h1>
-          <p className="mt-1 text-sm text-foreground-muted">View Lupon and Pangkat member records for case coordination and scheduling.</p>
+          <p className="mt-1 text-sm text-foreground-muted">View Lupon membership records for case coordination and scheduling.</p>
         </div>
         <label className={styles.search}>
           <span className="sr-only">Search by name or position</span>

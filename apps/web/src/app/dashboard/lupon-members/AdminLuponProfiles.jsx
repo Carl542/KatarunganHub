@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import Icon from "@/components/Icon";
-import UserPicker from "@/components/UserPicker";
+import OfficialPicker from "./OfficialPicker";
 import styles from "./AdminLuponProfiles.module.css";
 
 const DETAILS = [
@@ -25,7 +25,7 @@ function Field({ label, icon, wide = false, children }) {
 function OfficialCard({ official, onEdit, onRemove, removing }) {
   const name = official.profile?.full_name || "Unassigned";
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  const status = official.profile?.status || "Active";
+  const status = official.membershipStatus || "Unknown";
 
   return (
     <article className={styles.official}>
@@ -36,7 +36,10 @@ function OfficialCard({ official, onEdit, onRemove, removing }) {
             <h3 className="font-display text-base font-bold wrap-break-word">{name}</h3>
             <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${status === "Active" ? "bg-accent/15 text-accent" : "bg-muted text-foreground-muted"}`}>{status}</span>
           </div>
-          <p className="mt-1 text-sm font-medium text-primary">{official.position}</p>
+          <p className="mt-1 text-sm font-medium text-primary">Lupon Member</p>
+          {official.position && official.position !== "Lupon Member" && (
+            <p className="text-xs text-foreground-muted">Previous entry: {official.position}</p>
+          )}
         </div>
       </div>
 
@@ -73,7 +76,7 @@ function OfficialCard({ official, onEdit, onRemove, removing }) {
 }
 
 export default function AdminLuponProfiles({
-  form, setForm, eligibleRoles, editingId, formError, submitting, onSubmit, onClear,
+  form, setForm, picker, editingId, formError, submitting, onSubmit, onClear,
   total, officials, query, onQueryChange, loading, loadError, removeError, onRetry, onEdit, onRemove, removingId,
 }) {
   const formHeading = useRef(null);
@@ -89,7 +92,7 @@ export default function AdminLuponProfiles({
       <div className={styles.pageHeading}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Lupon Profiles</h1>
-          <p className="mt-1 text-sm text-foreground-muted">Manage Lupon and Pangkat member records.</p>
+          <p className="mt-1 text-sm text-foreground-muted">Manage standing Lupon membership records.</p>
         </div>
         <div className={styles.search}>
           <Icon name="search" className={styles.fieldIcon} />
@@ -110,21 +113,17 @@ export default function AdminLuponProfiles({
             <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-light text-primary"><Icon name="user-plus" className="size-5" /></span>
             <div className="min-w-0 flex-1">
               <h2 id="lupon-form-heading" tabIndex={-1} ref={formHeading} className="font-display text-lg font-semibold">{editingId ? "Edit Lupon Profile" : "Register Lupon Profile"}</h2>
-              <p className="mt-1 text-sm text-foreground-muted">Assign an existing barangay official and record their service details.</p>
+              <p className="mt-1 text-sm text-foreground-muted">Register an eligible barangay official for Lupon membership.</p>
             </div>
           </div>
           <form onSubmit={onSubmit} className={styles.form}>
             <Field label={<>Barangay official <span aria-hidden="true" className="text-danger">*</span></>} wide>
               <span className={styles.picker}>
-                <UserPicker required roles={eligibleRoles} value={form.profileId} onChange={(value) => update("profileId", value)} placeholder="Select official" />
+                <OfficialPicker {...picker} />
               </span>
             </Field>
-            <Field label="Position">
-              <select className={styles.control} value={form.position} onChange={(event) => update("position", event.target.value)}>
-                <option>Pangkat Chairperson</option>
-                <option>Pangkat Secretary</option>
-                <option>Lupon Member</option>
-              </select>
+            <Field label="Membership">
+              <input className={styles.control} value="Lupon Member" readOnly />
             </Field>
             <Field label="Term" icon="calendar">
               <input className={styles.control} value={form.term} onChange={(event) => update("term", event.target.value)} placeholder="2025–2027" />
@@ -144,7 +143,7 @@ export default function AdminLuponProfiles({
             {formError && <p role="alert" className={`${styles.fullWidth} text-sm text-danger`}>{formError}</p>}
             <div className={`${styles.actions} ${styles.fullWidth}`}>
               <button type="button" onClick={onClear} className="admin-button admin-button-secondary">Clear</button>
-              <button type="submit" disabled={submitting} aria-busy={submitting} className={`admin-button admin-button-primary ${styles.submit}`}>
+              <button type="submit" disabled={submitting || (!editingId && (!form.profileId || picker.loading || Boolean(picker.error)))} aria-busy={submitting} className={`admin-button admin-button-primary ${styles.submit}`}>
                 <Icon name={submitting ? "refresh-cw" : editingId ? "edit" : "plus"} className={submitting ? "motion-safe:animate-spin" : undefined} />
                 {submitting ? "Saving…" : editingId ? "Update Lupon Profile" : "Add Lupon Profile"}
               </button>

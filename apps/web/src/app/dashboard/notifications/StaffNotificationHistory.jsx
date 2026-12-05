@@ -94,30 +94,41 @@ function Cell({ label, children }) {
   return <td role="cell"><span className={styles.mobileLabel} aria-hidden="true">{label}</span>{children}</td>;
 }
 
-function NotificationDetails({ row, onClose }) {
+function StatusBadge({ status }) {
+  return <span className={`${styles.badge} ${STATUS_STYLES[status] || styles.neutral}`}>{STATUS_LABELS[status] || status || "—"}</span>;
+}
+
+function NotificationDetails({ row, trigger, onClose }) {
   const dialog = useRef(null);
+  const closeButton = useRef(null);
   const title = useId();
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
-    return () => element.close();
-  }, []);
+    closeButton.current.focus({ preventScroll: true });
+    return () => {
+      element.close();
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [trigger]);
   const fields = [
     ["Recipient role", ROLES[row.recipientRole] || "Not recorded"],
-    ["Current account contact", row.maskedContact || "Not available"],
+    ["Current account contact", <>{row.maskedContact || "Not available"}<span className={styles.contactNote}>May differ from the original SMS destination.</span></>],
     ["Case reference", row.complaint?.reference_number || "—"],
     ["Recorded at (Asia/Manila)", notificationDate(row.created_at)],
     ["Channel", row.channel],
-    ["Status", row.status],
+    ["Status", <StatusBadge status={row.status} />],
     ["Delivery evidence", row.deliveryDetail],
     ["Provider timestamps", "Not recorded"],
   ];
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={title} onCancel={onClose}>
-    <h2 id={title} className="font-display text-xl font-semibold">Notification Details</h2>
-    <h3 className="mt-4 font-semibold">Message</h3>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <h2 id={title} className="font-display text-lg font-semibold">Notification Details</h2>
+    <h3 className="mt-3 font-semibold">Message</h3>
     <p className={styles.message}>{row.message || "No safe message content available."}</p>
     <dl>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <button type="button" className="admin-button admin-button-secondary mt-3" onClick={onClose}>Close</button>
+    <footer className={styles.dialogFooter}>
+      <button ref={closeButton} type="button" className={`admin-button admin-button-secondary ${styles.dialogClose}`} onClick={onClose}>Close</button>
+    </footer>
   </dialog>;
 }
 
@@ -143,16 +154,16 @@ function HistoryTable({ rows, canOpenCases, admin, onDetails }) {
                 </span>
               </Cell>
               <Cell label="Status">
-                <span className={`${styles.badge} ${STATUS_STYLES[row.status] || styles.neutral}`}>{STATUS_LABELS[row.status] || row.status || "—"}</span>
+                <StatusBadge status={row.status} />
               </Cell>
               <Cell label="Case">
                 {canOpenCases && row.complaint?.reference_number ? (
                   <Link href={`/dashboard/cases/${row.complaint_id}`} className={styles.caseLink}>{row.complaint.reference_number}</Link>
                 ) : row.complaint?.reference_number ? (
-                  <span className="ref-number">{row.complaint.reference_number}</span>
+                  <span className={`ref-number ${admin ? styles.caseReference : ""}`} title={admin ? row.complaint.reference_number : undefined}>{row.complaint.reference_number}</span>
                 ) : <span className="text-foreground-muted">—</span>}
               </Cell>
-              {admin && <Cell label="Details"><button type="button" onClick={() => onDetails(row)} className={`admin-button admin-button-secondary ${styles.detailsButton}`}>View details</button></Cell>}
+              {admin && <Cell label="Details"><button type="button" onClick={(event) => onDetails({ row, trigger: event.currentTarget })} className={`admin-button admin-button-secondary ${styles.detailsButton}`}>View details</button></Cell>}
             </tr>
           );
         })}
@@ -220,7 +231,7 @@ export default function StaffNotificationHistory({
           </>
         )}
       </section>
-      {selected && <NotificationDetails row={selected} onClose={() => setSelected(null)} />}
+      {selected && <NotificationDetails {...selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

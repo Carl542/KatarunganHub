@@ -98,11 +98,11 @@
 .table col:nth-child(4) { width: 11%; }
 .table col:nth-child(5) { width: 16%; }
 .table[data-admin] col:nth-child(1) { width: 15%; }
-.table[data-admin] col:nth-child(2) { width: 30%; }
+.table[data-admin] col:nth-child(2) { width: 28%; }
 .table[data-admin] col:nth-child(3) { width: 15%; }
 .table[data-admin] col:nth-child(4) { width: 8%; }
 .table[data-admin] col:nth-child(5) { width: 10%; }
-.table[data-admin] col:nth-child(6) { width: 11%; }
+.table[data-admin] col:nth-child(6) { width: 13%; }
 .table[data-admin] col:nth-child(7) { width: 11%; }
 .table th {
   padding: 8px 10px;
@@ -120,24 +120,30 @@
 .preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
 .table .detailsButton { min-height: 36px; max-width: 100%; padding-inline: 5px; text-align: center; font-size: .72rem; }
 .table[data-admin] :is(th, td) { padding-inline: 8px; overflow-wrap: anywhere; }
+.caseReference { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .73rem; }
 .dialog {
   inset: 0;
   margin: auto;
-  width: min(36rem, calc(100% - 2rem));
+  width: min(33rem, calc(100% - 1.5rem));
   max-height: calc(100% - 2rem);
   overflow: auto;
-  padding: 1.25rem;
+  padding: clamp(.75rem, 2vw, 1rem);
   border: 1px solid var(--admin-line);
   border-top: 3px solid var(--color-brass);
   border-radius: 12px;
   background: white;
   color: var(--foreground);
+  font-size: .85rem;
+  line-height: 1.45;
 }
 .dialog::backdrop { background: rgb(10 37 89 / 55%); }
-.dialog dl { margin-top: 12px; }
-.dialog dl div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; padding-block: 6px; border-bottom: 1px solid var(--admin-line); }
-.dialog dt { color: var(--color-foreground-muted); }
-.dialog dd { overflow-wrap: anywhere; }
+.dialog dl { margin-top: 10px; }
+.dialog dl div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: 4px 12px; padding-block: 5px; border-bottom: 1px solid var(--admin-line); }
+.dialog dt { color: var(--color-foreground-muted); font-weight: 600; }
+.dialog :is(dt, dd) { overflow-wrap: anywhere; }
+.contactNote { display: block; color: var(--color-foreground-muted); font-size: .75rem; margin-top: 2px; }
+.dialogFooter { display: flex; justify-content: flex-end; margin-top: 12px; }
+.dialog .dialogClose { min-height: 36px; }
 .channel { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
 .badge { display: inline-block; max-width: 100%; border-radius: 999px; padding: 2px 7px; font-size: .72rem; font-weight: 700; }
 .caseLink { color: var(--color-primary); font-weight: 650; overflow-wrap: anywhere; }

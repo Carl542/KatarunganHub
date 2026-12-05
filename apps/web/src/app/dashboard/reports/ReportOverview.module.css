@@ -218,21 +218,39 @@
   min-height: 108px;
   overflow-wrap: anywhere;
 }
-.chartRegion[data-admin-report="true"] .chart { min-height: 276px; }
-.chartRegion[data-admin-report="true"] .typeChart { block-size: 190px; flex: 0 0 auto; }
+.chartRegion[data-admin-report="true"] .analyticsGrid {
+  gap: 12px;
+  grid-auto-rows: auto;
+  align-items: stretch;
+}
+.chartRegion[data-admin-report="true"] .chart {
+  min-height: 228px;
+  padding: 12px 14px;
+}
+.chartRegion[data-admin-report="true"] .typeChart { block-size: 148px; flex: 0 0 auto; }
+.chartRegion[data-admin-report="true"] .donutLayout {
+  flex: none;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin-top: 10px;
+}
+.chartRegion[data-admin-report="true"] .donut { width: min(100%, 116px, 42cqi); }
+.chartRegion[data-admin-report="true"] .legend {
+  display: block;
+  align-self: start;
+  line-height: 1.3;
+}
+.chartRegion[data-admin-report="true"] .legend li { padding-block: 2px; }
 .chartRegion[data-admin-report="true"] :is(.legend li, .horizontalBars li) {
   overflow-wrap: anywhere;
 }
+.chartRegion[data-admin-report="true"] .horizontalPlot { flex: none; }
 .chartRegion[data-admin-report="true"] .horizontalBars {
   flex: 0 0 auto;
   align-content: start;
+  margin-block: 6px 4px;
 }
-.chartRegion[data-admin-report="true"] .fullWidthLegend {
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-}
-.fullWidthLegend .donut { width: min(100%, 132px); }
-.fullWidthLegend .legend { align-content: start; }
 .chartRegion[data-admin-report="true"] .comparisonAxis {
   padding-inline: 4px;
 }
@@ -247,10 +265,6 @@
   .filterActions { justify-content: flex-end; }
   .page .filterActions .action { flex: 0 1 auto; }
   .analyticsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .chartRegion[data-admin-report="true"] .analyticsGrid {
-    grid-auto-rows: 1fr;
-    align-items: stretch;
-  }
 }
 @container (min-width: 890px) {
   .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -280,13 +294,19 @@
 @container reports-charts (min-width: 840px) {
   .chartRegion[data-admin-report="true"] .analyticsGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: 1fr;
-    align-items: stretch;
+  }
+}
+@container (max-width: 250px) {
+  .chartRegion[data-admin-report="true"] .fullWidthLegend {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @container (max-width: 225px) {
   .donutLayout { grid-template-columns: minmax(0, 1fr); }
   .donut { width: 110px; }
+  .chartRegion[data-admin-report="true"] .donutLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media print {

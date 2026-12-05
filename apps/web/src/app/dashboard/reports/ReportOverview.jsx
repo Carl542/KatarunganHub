@@ -17,7 +17,17 @@ const STATUS_COLORS = {
   "Settlement monitoring": "#786956",
   "Proper disposition": "#9c6b1f",
 };
-const ADMIN_STATUS_COLORS = { ...STATUS_COLORS, Active: "#356d88", Pending: "#c9a227", Closed: "#3f6b4b" };
+const ADMIN_STATUS_COLORS = {
+  New: "#0038a8",
+  Active: "#087d8c",
+  Pending: "#c9a227",
+  "Under Mediation": "#7250a2",
+  "Under Conciliation": "#5277ad",
+  Settled: "#397d60",
+  Closed: "#23532d",
+  "Settlement monitoring": "#887056",
+  "Proper disposition": "#aa571f",
+};
 const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", High: "#c8102e" };
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
 const SECRETARY_CATEGORY_COLORS = ["#3f6b4b", "#aa791e", "#795d8b", "#397579", "#a45147", "#586c8a", "#806451", "#6b743e"];

@@ -220,9 +220,21 @@
 }
 .chartRegion[data-admin-report="true"] .chart { min-height: 276px; }
 .chartRegion[data-admin-report="true"] .typeChart { block-size: 190px; flex: 0 0 auto; }
-.chartRegion[data-admin-report="true"] :is(.legend, .horizontalPlot) {
-  max-block-size: 190px;
-  overflow: auto;
+.chartRegion[data-admin-report="true"] :is(.legend li, .horizontalBars li) {
+  overflow-wrap: anywhere;
+}
+.chartRegion[data-admin-report="true"] .horizontalBars {
+  flex: 0 0 auto;
+  align-content: start;
+}
+.chartRegion[data-admin-report="true"] .fullWidthLegend {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.fullWidthLegend .donut { width: min(100%, 132px); }
+.fullWidthLegend .legend { align-content: start; }
+.chartRegion[data-admin-report="true"] .comparisonAxis {
+  padding-inline: 4px;
 }
 
 @container (min-width: 370px) {
@@ -235,6 +247,10 @@
   .filterActions { justify-content: flex-end; }
   .page .filterActions .action { flex: 0 1 auto; }
   .analyticsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chartRegion[data-admin-report="true"] .analyticsGrid {
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+  }
 }
 @container (min-width: 890px) {
   .metricGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -286,5 +302,6 @@
   .page .card { box-shadow: none; }
   .page[data-admin-report="true"] .metric { min-height: auto; }
   .chartRegion[data-admin-report="true"] .chart { min-height: auto; }
-  .chartRegion[data-admin-report="true"] :is(.legend, .horizontalPlot) { max-block-size: none; overflow: visible; }
+  .chartRegion[data-admin-report="true"] .chart:has(.typeChart + .typeChart) { break-inside: auto; }
+  .chartRegion[data-admin-report="true"] .typeChart { break-inside: avoid; }
 }

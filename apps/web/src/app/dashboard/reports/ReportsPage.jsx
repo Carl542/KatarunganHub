@@ -24,6 +24,23 @@ function toChartData(obj) {
   return Object.entries(obj).map(([name, value]) => ({ name, value }));
 }
 
+function monthlyTimeline(counts, { dateFrom, dateTo }) {
+  if (!counts) return {};
+  const months = Object.keys(counts).sort();
+  const first = dateFrom.slice(0, 7) || months[0];
+  const last = dateTo.slice(0, 7) || months.at(-1);
+  if (!first || !last) return {};
+
+  const [startYear, startMonth] = first.split("-").map(Number);
+  const [endYear, endMonth] = last.split("-").map(Number);
+  const timeline = {};
+  for (let month = startYear * 12 + startMonth - 1; month < endYear * 12 + endMonth; month++) {
+    const key = `${String(Math.floor(month / 12)).padStart(4, "0")}-${String(month % 12 + 1).padStart(2, "0")}`;
+    timeline[key] = counts[key] ?? 0;
+  }
+  return timeline;
+}
+
 export default function ReportsPage() {
   const profile = useCurrentProfile();
   const isAdmin = profile?.role === "admin";
@@ -67,7 +84,7 @@ export default function ReportsPage() {
       if (selection.type && selection.type !== "All") params.set("type", selection.type);
       const data = await apiFetch(`/reports/summary?${params.toString()}`);
       if (requestId !== requestLifecycle.current.id) return;
-      setSummary(data);
+      setSummary(isAdmin ? { ...data, byMonth: monthlyTimeline(data.byMonth, selection) } : data);
       setAppliedFilters(selection);
       setGeneratedAt(new Date());
     } catch (err) {

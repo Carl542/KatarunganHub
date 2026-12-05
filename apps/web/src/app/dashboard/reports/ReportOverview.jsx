@@ -17,6 +17,7 @@ const STATUS_COLORS = {
   "Settlement monitoring": "#786956",
   "Proper disposition": "#9c6b1f",
 };
+const ADMIN_STATUS_COLORS = { ...STATUS_COLORS, Active: "#356d88", Pending: "#c9a227", Closed: "#3f6b4b" };
 const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", High: "#c8102e" };
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
 const SECRETARY_CATEGORY_COLORS = ["#3f6b4b", "#aa791e", "#795d8b", "#397579", "#a45147", "#586c8a", "#806451", "#6b743e"];
@@ -131,10 +132,11 @@ function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onRe
   );
 }
 
-function SummaryCards({ summary, closureRate }) {
+function SummaryCards({ summary, closureRate, admin }) {
   const metrics = [
     { label: "Total Cases", value: numberFormat.format(summary.total), icon: "clipboard-list", color: styles.blue },
-    { label: "Active Cases", value: numberFormat.format(summary.active), icon: "info", color: styles.gold },
+    { label: "Active Cases", value: numberFormat.format(summary.active), icon: "info", color: styles.gold,
+      note: admin ? "All open cases. The Active status counts only cases at that workflow status." : undefined },
     { label: "Closed Cases", value: numberFormat.format(summary.closed), icon: "check-circle", color: styles.green },
     { label: "Case Closure Rate", value: `${closureRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
   ];
@@ -162,12 +164,12 @@ function chartRows(data, colorFor) {
   return Object.entries(data || {}).map(([name, value], index) => ({ name, value, color: colorFor(name, index) }));
 }
 
-function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLORS }) {
+function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLORS, fullWidthLegend = false }) {
   const rows = chartRows(data, (name, index) => colors[name] || palette[index % palette.length]);
   const hasData = rows.some(({ value }) => value > 0);
   return (
     <ChartCard title={title}>
-      <div className={styles.donutLayout}>
+      <div className={fullWidthLegend ? `${styles.donutLayout} ${styles.fullWidthLegend}` : styles.donutLayout}>
         <div className={styles.donut}>
           {hasData ? (
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -228,26 +230,43 @@ function CasesByType({ data }) {
   );
 }
 
+function MonthTick({ x, y, payload }) {
+  const [month, year] = payload.value.split(" ");
+  return (
+    <text x={x} y={y + 11} textAnchor="middle" fill={CATEGORY_TICK.fill} fontSize={11}>
+      <tspan x={x}>{month}</tspan>
+      <tspan x={x} dy="1.2em">{year}</tspan>
+    </text>
+  );
+}
+
 function CasesByMonth({ data }) {
   const rows = Object.entries(data || {}).map(([month, value]) => ({
-    name: monthFormat.format(new Date(`${month}-01T00:00:00Z`)), value,
+    month, name: monthFormat.format(new Date(`${month}-01T00:00:00Z`)), value,
   }));
   const axis = integerAxis(rows.map(({ value }) => value));
+  const groups = [];
+  for (let index = 0; index < rows.length; index += 6) groups.push(rows.slice(index, index + 6));
   return (
     <ChartCard title="Cases Filed per Month" description="Filing dates in Asia/Manila.">
       {rows.length === 0 ? <p className={styles.empty}>No filing dates for this range.</p> : (
-        <div className={styles.typeChart}>
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <BarChart accessibilityLayer data={rows} margin={{ top: 12, right: 8, left: 0, bottom: 6 }}>
-              <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 3" />
-              <XAxis dataKey="name" tick={CATEGORY_TICK} minTickGap={12} tickLine={false} axisLine={AXIS_LINE} />
-              <YAxis allowDecimals={false} width={Math.max(34, numberFormat.format(axis.max).length * 8 + 10)}
-                tickFormatter={numberFormat.format} tick={AXIS_TICK} tickLine={false} axisLine={AXIS_LINE}
-                domain={[0, axis.max]} ticks={axis.ticks} interval={0} />
-              <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
-              <Bar dataKey="value" name="Cases filed" fill={PRIMARY_BLUE} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
+        <div>
+          {groups.map((group) => <div className={styles.typeChart} key={group[0].month}>
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart accessibilityLayer data={group} margin={{ top: 22, right: 8, left: 0, bottom: 2 }}>
+                <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 3" />
+                <XAxis dataKey="name" tick={<MonthTick />} interval={0} height={36} tickLine={false} axisLine={AXIS_LINE} />
+                <YAxis allowDecimals={false} width={Math.max(34, numberFormat.format(axis.max).length * 8 + 10)}
+                  tickFormatter={numberFormat.format} tick={AXIS_TICK} tickLine={false} axisLine={AXIS_LINE}
+                  domain={[0, axis.max]} ticks={axis.ticks} interval={0} />
+                <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+                <Bar dataKey="value" name="Cases filed" fill={PRIMARY_BLUE} radius={[4, 4, 0, 0]} maxBarSize={48} minPointSize={1} isAnimationActive={false}>
+                  {group.map(({ month, value }) => <Cell key={month} fill={value === 0 ? "transparent" : PRIMARY_BLUE} />)}
+                  <LabelList dataKey="value" position="top" formatter={numberFormat.format} fill="#0f172a" fontSize={12} fontWeight={700} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>)}
           <p className="sr-only">{rows.map(({ name, value }) => `${name}: ${value}`).join(", ")}</p>
         </div>
       )}
@@ -325,11 +344,11 @@ export function ReportCharts({ summary, secretary = false, admin = false }) {
   return (
     <div className={styles.chartRegion} data-admin-report={admin}>
       <div className={styles.analyticsGrid}>
-        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
+        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={admin ? ADMIN_STATUS_COLORS : STATUS_COLORS} />
         <CasesByType data={summary.byType} />
         {secretary
           ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} />
-          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
+          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} fullWidthLegend={admin} />}
         <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
         <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={PRIMARY_BLUE} />
         {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />}
@@ -365,7 +384,7 @@ export default function ReportOverview({ filters, setFilters, appliedFilters, st
       </p>}
       {ready && (
         <>
-          <SummaryCards summary={summary} closureRate={closureRate} />
+          <SummaryCards summary={summary} closureRate={closureRate} admin={admin} />
           <ReportCharts summary={summary} secretary={secretary} admin={admin} />
         </>
       )}

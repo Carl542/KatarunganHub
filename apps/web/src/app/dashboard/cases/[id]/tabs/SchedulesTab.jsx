@@ -1,17 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import UserPicker from "@/components/UserPicker";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 
+import { manilaDateTime } from "../caseDate";
+
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function SchedulesTab({ caseId }) {
+export default function SchedulesTab({ caseId, caseData, refined = false }) {
   const profile = useCurrentProfile();
-  const canManage = STAFF_ROLES.includes(profile?.role);
+  const types = refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
+    "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
+  ];
+  const canManage = STAFF_ROLES.includes(profile?.role) && types.length > 0;
+  const inFlight = useRef(false);
+  const [saving, setSaving] = useState(false);
   const [schedules, setSchedules] = useState([]);
-  const [form, setForm] = useState({ type: "Summons", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
+  const [form, setForm] = useState({ type: types[0] || "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -30,22 +37,29 @@ export default function SchedulesTab({ caseId }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
     setError("");
     try {
-      const scheduledDate = form.scheduledAt ? new Date(form.scheduledAt).toISOString() : null;
+      const scheduledDate = form.scheduledAt ? new Date(refined ? form.scheduledAt + "+08:00" : form.scheduledAt).toISOString() : null;
       await apiFetch(`/complaints/${caseId}/schedules`, {
         method: "POST",
         body: JSON.stringify({ ...form, scheduledAt: scheduledDate }),
       });
-      setForm({ type: "Summons", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
+      setForm({ type: types[0] || "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
       load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {refined && !canManage && <p role="status">Scheduling is unavailable at the current stage. Existing schedules remain visible.</p>}
       {canManage && (
       <form onSubmit={handleSubmit} className="bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3">
         <h2 className="font-display text-lg font-semibold">Add Case Schedule</h2>
@@ -57,14 +71,11 @@ export default function SchedulesTab({ caseId }) {
               onChange={(e) => setForm({ ...form, type: e.target.value })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
             >
-              <option>Summons</option>
-              <option>Punong Barangay mediation</option>
-              <option>Pangkat conciliation</option>
-              <option>Follow-up conference</option>
+              {types.map((type) => <option key={type}>{type}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Date &amp; time</span>
+            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Date &amp; time{refined && " (Asia/Manila)"}</span>
             <input
               type="datetime-local"
               required
@@ -76,6 +87,7 @@ export default function SchedulesTab({ caseId }) {
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Venue</span>
             <input
+              required={refined}
               value={form.venue}
               onChange={(e) => setForm({ ...form, venue: e.target.value })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
@@ -84,20 +96,20 @@ export default function SchedulesTab({ caseId }) {
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Facilitator (optional)</span>
             <UserPicker
-              roles={STAFF_ROLES}
+              roles={refined ? (form.type === "Punong Barangay mediation" ? ["punong"] : ["punong", "secretary", "lupon"]) : STAFF_ROLES}
               value={form.facilitatorId}
               onChange={(v) => setForm({ ...form, facilitatorId: v })}
               placeholder="Select facilitator"
             />
           </label>
         </div>
-        {error && <p className="text-danger text-sm">{error}</p>}
-        <button type="submit" className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4">
+        <button type="submit" disabled={saving} className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4">
           Add schedule
         </button>
       </form>
       )}
 
+      {error && <p role="alert" className="text-danger text-sm">{error}</p>}
       {loading ? (
         <p className="text-foreground-muted">Loading…</p>
       ) : (
@@ -123,10 +135,10 @@ export default function SchedulesTab({ caseId }) {
               {schedules.map((s) => (
                 <tr key={s.id} className="border-t">
                   <td className="px-4 py-2">{s.type}</td>
-                  <td className="px-4 py-2">{new Date(s.scheduled_at).toLocaleString()}</td>
+                  <td className="px-4 py-2">{refined ? manilaDateTime(s.scheduled_at) : new Date(s.scheduled_at).toLocaleString()}</td>
                   <td className="px-4 py-2">{s.venue}</td>
                   <td className="px-4 py-2">{s.facilitator?.full_name || "—"}</td>
-                  <td className="px-4 py-2">{s.status}</td>
+                  <td className="px-4 py-2">{refined ? <span data-case-record-status={s.status}>{s.status || "Not recorded"}</span> : s.status}</td>
                 </tr>
               ))}
             </tbody>

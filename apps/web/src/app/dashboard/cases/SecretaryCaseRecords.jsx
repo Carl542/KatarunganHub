@@ -24,13 +24,13 @@ function updateParams(changes) {
   window.history.replaceState(null, "", url);
 }
 
-function CaseTable({ records }) {
+function CaseTable({ records, returnTo }) {
   return <table className={styles.table} aria-label="Case records">
     <colgroup>{columns.map((name) => <col key={name} />)}</colgroup>
     <thead><tr>{columns.map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
     <tbody>
       {records.map((record) => {
-        const href = `${casesPath}/${record.id}`;
+        const href = `${casesPath}/${record.id}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
         const hasDate = Boolean(record.filed_at && Number.isFinite(Date.parse(record.filed_at)));
         return <tr key={record.id}>
           <td><Link href={href} className={`ref-number ${styles.reference}`}>{record.reference_number}</Link></td>
@@ -111,7 +111,7 @@ export default function SecretaryCaseRecords() {
         {records.length ? "No case records match these filters." : "No case records yet."}
       </p>}
       {filtered.length > 0 && <>
-        <CaseTable records={filtered.slice(start, end)} />
+        <CaseTable records={filtered.slice(start, end)} returnTo={params.size ? `${casesPath}?${params}` : ""} />
         <footer className={styles.footer}>
           <p role="status">Showing {start + 1}–{end} of {filtered.length} case {filtered.length === 1 ? "record" : "records"}</p>
           <nav className={styles.pagination} aria-label="Case record pages">

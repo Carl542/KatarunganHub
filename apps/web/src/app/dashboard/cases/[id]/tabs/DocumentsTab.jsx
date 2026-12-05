@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiDownload } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
@@ -8,7 +8,7 @@ import { DOCUMENT_TYPES } from "@/lib/documentTypes";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function DocumentsTab({ caseId }) {
+export default function DocumentsTab({ caseId, refined = false }) {
   const profile = useCurrentProfile();
   const canManage = STAFF_ROLES.includes(profile?.role);
   const [documents, setDocuments] = useState([]);
@@ -16,6 +16,8 @@ export default function DocumentsTab({ caseId }) {
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const fileInput = useRef(null);
+  const inFlight = useRef(false);
   const [submitting, setSubmitting] = useState(false);
 
   function load() {
@@ -33,6 +35,8 @@ export default function DocumentsTab({ caseId }) {
 
   async function handleCreate(e) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError("");
     setSubmitting(true);
     try {
@@ -42,10 +46,12 @@ export default function DocumentsTab({ caseId }) {
 
       await apiFetch(`/complaints/${caseId}/documents`, { method: "POST", body: formData });
       setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
       load();
     } catch (err) {
       setError(err.message);
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -89,6 +95,7 @@ export default function DocumentsTab({ caseId }) {
               <Icon name="upload" className="w-4 h-4 text-foreground-muted shrink-0" />
               <span className="text-foreground-muted truncate">{file ? file.name : "Choose file…"}</span>
               <input
+                ref={fileInput}
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg,.webp"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
@@ -101,7 +108,7 @@ export default function DocumentsTab({ caseId }) {
             disabled={submitting}
             className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium px-4 disabled:opacity-60"
           >
-            {submitting ? "Uploading…" : "Create document"}
+            {submitting ? "Uploading…" : refined ? "Create draft" : "Create document"}
           </button>
         </div>
       </form>
@@ -135,7 +142,7 @@ export default function DocumentsTab({ caseId }) {
                 <tr key={d.id} className="border-t">
                   <td className="px-4 py-2">{d.type}</td>
                   <td className="px-4 py-2">
-                    {d.storage_path ? (
+                    {refined ? (d.original_filename || "Not recorded") : d.storage_path ? (
                       <button onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline">
                         {d.original_filename || "Download"}
                       </button>
@@ -143,9 +150,10 @@ export default function DocumentsTab({ caseId }) {
                       <span className="text-foreground-muted">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2">{d.version}</td>
-                  <td className="px-4 py-2">{d.status}</td>
+                  <td className="px-4 py-2">{refined && d.version != null ? `Version ${d.version}` : d.version}</td>
+                  <td className="px-4 py-2">{refined ? <span data-case-record-status={d.status}>{d.status || "Not recorded"}</span> : d.status}</td>
                   <td className="px-4 py-2">
+                    {refined && d.storage_path && <button type="button" onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline">Download</button>}
                     {d.status === "Draft" && profile?.role === "punong" && (
                       <button onClick={() => handleApprove(d.id)} className="text-primary font-medium">
                         Approve

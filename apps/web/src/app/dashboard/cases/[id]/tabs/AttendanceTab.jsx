@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/apiClient";
+import { useEffect, useRef, useState } from "react";
+import { apiFetch, apiDownload } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
+
+import { manilaDateTime } from "../caseDate";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
@@ -16,14 +18,16 @@ function CheckBadge() {
   );
 }
 
-function AttendanceSelect({ value, onChange }) {
+function AttendanceSelect({ value, onChange, explicit }) {
   return (
     <div className="relative">
       <select
         value={value}
+        required={explicit}
         onChange={onChange}
         className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white w-full focus-visible:outline-3 focus-visible:outline-primary"
       >
+        {explicit && <option value="">Select attendance</option>}
         <option>Present</option>
         <option>Absent</option>
         <option>Excused</option>
@@ -37,36 +41,44 @@ function AttendanceSelect({ value, onChange }) {
   );
 }
 
-function AttendanceBadge({ value }) {
+function AttendanceBadge({ value, refined }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5" data-case-record-status={refined ? value : undefined}>
       {value === "Present" && <CheckBadge />}
       {value || "—"}
     </span>
   );
 }
 
-export default function AttendanceTab({ caseId }) {
+export default function AttendanceTab({ caseId, caseData, refined = false }) {
   const profile = useCurrentProfile();
-  const canManage = STAFF_ROLES.includes(profile?.role);
+  const canManage = STAFF_ROLES.includes(profile?.role) && (!refined || caseData.status !== "Closed");
+  const inFlight = useRef(false);
+  const fileInput = useRef(null);
+  const [saving, setSaving] = useState(false);
   const [records, setRecords] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [pangkat, setPangkat] = useState(null);
   const [pangkatAttendance, setPangkatAttendance] = useState({
-    chairperson: "Present",
-    secretary: "Present",
-    member: "Present",
+    chairperson: refined ? "" : "Present",
+    secretary: refined ? "" : "Present",
+    member: refined ? "" : "Present",
   });
   const [file, setFile] = useState(null);
   const [form, setForm] = useState({
     scheduleId: "",
-    complainantAttendance: "Present",
-    respondentAttendance: "Present",
+    complainantAttendance: refined ? "" : "Present",
+    respondentAttendance: refined ? "" : "Present",
     result: "Complete",
     remarks: "",
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+
+  const availableSchedules = refined ? schedules.filter((schedule) =>
+    ["Scheduled", "Completed"].includes(schedule.status) && Date.parse(schedule.scheduled_at) <= Date.now()) : schedules;
+  const selectedSchedule = availableSchedules.find((schedule) => schedule.id === form.scheduleId);
+  const recordPanel = pangkat && (!refined || /pangkat/i.test(selectedSchedule?.type || ""));
 
   function load() {
     setLoading(true);
@@ -80,18 +92,21 @@ export default function AttendanceTab({ caseId }) {
     load();
     apiFetch(`/complaints/${caseId}/schedules`)
       .then(setSchedules)
-      .catch(() => {});
+      .catch((err) => { if (refined) setError(err.message); });
     apiFetch(`/complaints/${caseId}/pangkat`)
       .then((formations) => setPangkat(formations[0] || null))
-      .catch(() => {});
+      .catch((err) => { if (refined) setError(err.message); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseId]);
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
     setError("");
     try {
-      const luponAttendance = pangkat
+      const luponAttendance = recordPanel
         ? [
             pangkat.chairperson?.full_name && `${pangkat.chairperson.full_name} (Chairperson): ${pangkatAttendance.chairperson}`,
             pangkat.secretary?.full_name && `${pangkat.secretary.full_name} (Secretary): ${pangkatAttendance.secretary}`,
@@ -122,11 +137,18 @@ export default function AttendanceTab({ caseId }) {
         });
       }
 
-      setForm({ ...form, scheduleId: "", remarks: "" });
+      setForm({ ...form, scheduleId: "", remarks: "",
+        ...(refined && { complainantAttendance: "", respondentAttendance: "" }),
+      });
+      if (refined) setPangkatAttendance({ chairperson: "", secretary: "", member: "" });
+      if (fileInput.current) fileInput.current.value = "";
       setFile(null);
       load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
     }
   }
 
@@ -140,34 +162,35 @@ export default function AttendanceTab({ caseId }) {
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Schedule</span>
             <select
               value={form.scheduleId}
+              required={refined}
               onChange={(e) => setForm({ ...form, scheduleId: e.target.value })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
             >
-              <option value="">No specific schedule</option>
-              {schedules.map((s) => (
+              <option value="">{refined ? "Select a hearing schedule" : "No specific schedule"}</option>
+              {availableSchedules.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.type} — {new Date(s.scheduled_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}
+                  {s.type} — {refined ? manilaDateTime(s.scheduled_at) : new Date(s.scheduled_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}
                 </option>
               ))}
             </select>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Complainant attendance</span>
-            <AttendanceSelect
+            <AttendanceSelect explicit={refined}
               value={form.complainantAttendance}
               onChange={(e) => setForm({ ...form, complainantAttendance: e.target.value })}
             />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Respondent attendance</span>
-            <AttendanceSelect
+            <AttendanceSelect explicit={refined}
               value={form.respondentAttendance}
               onChange={(e) => setForm({ ...form, respondentAttendance: e.target.value })}
             />
           </label>
         </div>
 
-        {pangkat && (
+        {recordPanel && (
           <div>
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Pangkat attendance</span>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-1">
@@ -182,7 +205,7 @@ export default function AttendanceTab({ caseId }) {
                       <span className="text-xs text-foreground-muted">
                         {label} — {name}
                       </span>
-                      <AttendanceSelect
+                      <AttendanceSelect explicit={refined}
                         value={pangkatAttendance[key]}
                         onChange={(e) => setPangkatAttendance({ ...pangkatAttendance, [key]: e.target.value })}
                       />
@@ -208,6 +231,7 @@ export default function AttendanceTab({ caseId }) {
             📸 Attach Session Photo / Scanned Record Book (Optional)
           </span>
           <input
+            ref={fileInput}
             type="file"
             accept=".pdf,.png,.jpg,.jpeg,.webp"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
@@ -215,13 +239,14 @@ export default function AttendanceTab({ caseId }) {
           />
         </label>
 
-        {error && <p className="text-danger text-sm">{error}</p>}
-        <button type="submit" className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4">
+        {refined && !availableSchedules.length && <p>No eligible hearing has started for this case.</p>}
+        <button type="submit" disabled={saving || (refined && !availableSchedules.length)} className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4">
           Record attendance &amp; proceedings
         </button>
       </form>
       )}
 
+      {error && <p role="alert" className="text-danger text-sm">{error}</p>}
       {loading ? (
         <p className="text-foreground-muted">Loading…</p>
       ) : (
@@ -229,6 +254,7 @@ export default function AttendanceTab({ caseId }) {
           <table className="w-full text-sm">
             <thead className="bg-primary-light text-left">
               <tr>
+                {refined && <th className="px-4 py-2">Hearing</th>}
                 <th className="px-4 py-2">Complainant</th>
                 <th className="px-4 py-2">Respondent</th>
                 <th className="px-4 py-2">Lupon</th>
@@ -239,18 +265,20 @@ export default function AttendanceTab({ caseId }) {
             <tbody>
               {records.length === 0 && (
                 <tr>
-                  <td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>
+                  <td className="px-4 py-16 text-center text-foreground-muted" colSpan={refined ? 6 : 5}>
                     No attendance recorded yet.
                   </td>
                 </tr>
               )}
-              {records.map((r) => (
-                <tr key={r.id} className="border-t">
+              {records.map((r) => {
+                const hearing = schedules.find((schedule) => schedule.id === r.schedule_id);
+                return <tr key={r.id} className="border-t">
+                  {refined && <td>{hearing ? <>{hearing.type}<br />{manilaDateTime(hearing.scheduled_at)}</> : "Not recorded"}</td>}
                   <td className="px-4 py-2">
-                    <AttendanceBadge value={r.complainant_attendance} />
+                    <AttendanceBadge refined={refined} value={r.complainant_attendance} />
                   </td>
                   <td className="px-4 py-2">
-                    <AttendanceBadge value={r.respondent_attendance} />
+                    <AttendanceBadge refined={refined} value={r.respondent_attendance} />
                   </td>
                   <td className="px-4 py-2">
                     {r.lupon_attendance ? (
@@ -268,7 +296,11 @@ export default function AttendanceTab({ caseId }) {
                   </td>
                   <td className="px-4 py-2">{r.remarks}</td>
                   <td className="px-4 py-2">
-                    {r.attachment_path ? (
+                    {r.attachment_path && refined ? (
+                      <button type="button" className="text-primary font-medium hover:underline" onClick={() =>
+                        apiDownload(`/complaints/${caseId}/attendance/${r.id}/attachment`, r.original_filename)
+                          .catch((err) => setError(err.message))}>Download attachment</button>
+                    ) : r.attachment_path ? (
                       <a
                         href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}/complaints/${caseId}/attendance/${r.id}/attachment`}
                         target="_blank"
@@ -281,8 +313,8 @@ export default function AttendanceTab({ caseId }) {
                       <span className="text-foreground-muted text-xs">— No file attached</span>
                     )}
                   </td>
-                </tr>
-              ))}
+                </tr>;
+              })}
             </tbody>
           </table>
         </div>

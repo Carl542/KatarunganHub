@@ -6,6 +6,7 @@ import * as luponWorkflow from "../lib/workflowDefinitions.js";
 import * as nonLuponWorkflow from "../lib/nonLuponDefinitions.js";
 import { notify } from "../lib/notify.js";
 import { logAudit } from "../lib/auditLog.js";
+import { luponScheduleTypes, luponTransitionIssue } from "../lib/luponCaseRules.js";
 
 function workflowModuleFor(type) {
   return type === "Non-Lupon" ? nonLuponWorkflow : luponWorkflow;
@@ -169,6 +170,13 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
   const isStaff = ["punong", "secretary", "lupon"].includes(req.user.role);
   if (!isStaff && !isParty) return res.status(403).json({ error: "Forbidden" });
 
+  if (req.user.role === "secretary" && data.type === "Lupon") {
+    const stage = data.workflow_stage || luponWorkflow.STAGES[0];
+    const outcomes = data.status !== "Closed" && luponWorkflow.canActOnStage(stage, req.user.role)
+      ? luponWorkflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: luponWorkflow.getNextStage(stage, outcome) }))
+      : [];
+    return res.json({ ...data, secretaryWorkflow: { stage, outcomes, scheduleTypes: luponScheduleTypes(data) } });
+  }
   res.json(data);
 });
 
@@ -181,16 +189,22 @@ router.patch("/:id/jurisdiction", requireAuth, requireRole("punong", "secretary"
     "Potentially not covered": { type: "Non-Lupon", workflow_stage: null },
     "Requires further verification": {},
   };
-  const updates = updatesByResult[result];
+  const updates = Object.hasOwn(updatesByResult, result) ? updatesByResult[result] : null;
 
   if (!updates) return res.status(400).json({ error: "Invalid jurisdiction result" });
 
-  const { data, error } = await supabase
+  const { data: existing, error: lookupError } = await supabase.from("complaints")
+    .select("type, status, workflow_stage").eq("id", req.params.id).single();
+  if (lookupError || !existing) return res.status(404).json({ error: "Case not found" });
+  if (existing.type === "Lupon" && (existing.status === "Closed" || existing.workflow_stage !== "Jurisdiction review")) {
+    return res.status(409).json({ error: "Jurisdiction review is available only at the jurisdiction stage." });
+  }
+  let update = supabase
     .from("complaints")
     .update(updates)
-    .eq("id", req.params.id)
-    .select()
-    .single();
+    .eq("id", req.params.id);
+  if (existing.type === "Lupon") update = update.eq("workflow_stage", "Jurisdiction review").neq("status", "Closed");
+  const { data, error } = await update.select().single();
 
   if (error) return res.status(500).json({ error: error.message });
 
@@ -208,11 +222,11 @@ router.patch("/:id/jurisdiction", requireAuth, requireRole("punong", "secretary"
 
 router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "lupon"), async (req, res) => {
   const supabase = getSupabaseClient();
-  const { outcome, notes } = req.body;
+  const { outcome, notes, expectedStage } = req.body ?? {};
 
   const { data: existing, error: fetchError } = await supabase
     .from("complaints")
-    .select("workflow_stage, type")
+    .select("workflow_stage, type, status")
     .eq("id", req.params.id)
     .single();
 
@@ -220,6 +234,7 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
 
   const workflow = workflowModuleFor(existing.type);
   const currentStage = existing.workflow_stage || workflow.STAGES[0];
+  if (existing.type === "Lupon" && existing.status === "Closed") return res.status(409).json({ error: "This case is closed." });
 
   if (!workflow.canActOnStage(currentStage, req.user.role)) {
     return res.status(403).json({ error: `${req.user.role} cannot act on stage "${currentStage}"` });
@@ -230,6 +245,20 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
   }
 
   const nextStage = workflow.getNextStage(currentStage, outcome);
+  if (existing.type === "Lupon") {
+    if (expectedStage !== undefined && expectedStage !== currentStage) {
+      return res.status(409).json({ error: "The case stage changed. Reload the case before recording a transition." });
+    }
+    if (notes != null && (typeof notes !== "string" || notes.length > 4000)) {
+      return res.status(400).json({ error: "Use at most 4,000 characters for transition notes." });
+    }
+    try {
+      const issue = await luponTransitionIssue(supabase, req.params.id, currentStage, outcome);
+      if (issue) return res.status(409).json({ error: issue });
+    } catch {
+      return res.status(500).json({ error: "Could not verify workflow prerequisites." });
+    }
+  }
   const activeStatus = existing.type === "Non-Lupon" ? "Active" : "Under Mediation";
 
   let newStatus = activeStatus;
@@ -241,19 +270,23 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
     newStatus = "Proper disposition";
   }
 
-  const { data, error } = await supabase
+  let update = supabase
     .from("complaints")
     .update({
       workflow_stage: nextStage,
       status: newStatus,
     })
-    .eq("id", req.params.id)
-    .select()
-    .single();
+    .eq("id", req.params.id);
+  if (existing.type === "Lupon") {
+    update = existing.workflow_stage ? update.eq("workflow_stage", existing.workflow_stage) : update.is("workflow_stage", null);
+    update = update.neq("status", "Closed");
+  }
+  const { data, error } = existing.type === "Lupon" ? await update.select().maybeSingle() : await update.select().single();
 
   if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(409).json({ error: "The case stage changed. Reload the case before recording a transition." });
 
-  await supabase.from("case_status_logs").insert({
+  const { error: historyError } = await supabase.from("case_status_logs").insert({
     complaint_id: req.params.id,
     previous_stage: currentStage,
     outcome,
@@ -262,7 +295,8 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
     notes,
   });
 
-  res.json(data);
+  if (historyError) console.error("Workflow history insert failed:", historyError.code);
+  res.json(historyError && existing.type === "Lupon" ? { ...data, historyRecorded: false } : data);
 
   const message = `Case ${data.reference_number || req.params.id} moved to "${nextStage}" (${outcome}).`;
   notify({ recipientId: data.complainant_id, complaintId: data.id, message });

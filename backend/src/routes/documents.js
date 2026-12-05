@@ -84,12 +84,13 @@ router.get("/:docId/download", requireAuth, requireCaseAccess, async (req, res) 
   res.send(buffer);
 });
 
-router.patch("/:docId", requireAuth, requireRole("punong"), async (req, res) => {
+router.patch("/:docId", requireAuth, requireRole("punong"), requireCaseAccess, async (req, res) => {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("documents")
     .update({ status: "Approved", approved_by: req.user.id })
     .eq("id", req.params.docId)
+    .eq("complaint_id", req.params.complaintId)
     .select()
     .single();
 

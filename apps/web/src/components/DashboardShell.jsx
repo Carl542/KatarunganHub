@@ -54,6 +54,7 @@ export default function DashboardShell({ role, fullName, barangayName, today, ch
       fullName={fullName}
       initials={initialsFor(fullName)}
       roleLabel={ROLES[role]}
+      role={role}
       barangayName={barangayName}
       today={today}
       onSignOut={handleSignOut}

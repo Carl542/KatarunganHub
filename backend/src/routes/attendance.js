@@ -4,6 +4,7 @@ import { requireCaseAccess } from "../middleware/caseAccess.js";
 import { safeFilename, validateCaseUpload } from "../middleware/caseUpload.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
+import { ATTENDANCE_VALUES, UUID } from "../lib/luponCaseRules.js";
 
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
@@ -14,6 +15,24 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, va
     req.body ?? {};
 
   const supabase = getSupabaseClient();
+  if (req.complaint.type === "Lupon") {
+    if (req.complaint.status === "Closed" || req.complaint.workflow_stage === "Closed") {
+      return res.status(409).json({ error: "Attendance is read-only for a closed case." });
+    }
+    if (!ATTENDANCE_VALUES.includes(complainantAttendance) || !ATTENDANCE_VALUES.includes(respondentAttendance)) {
+      return res.status(400).json({ error: "Select an attendance status for both parties." });
+    }
+    if (typeof scheduleId !== "string" || !UUID.test(scheduleId)) {
+      return res.status(400).json({ error: "Select the applicable hearing schedule." });
+    }
+    const { data: hearing, error } = await supabase.from("mediation_schedules")
+      .select("status,scheduled_at").eq("id", scheduleId).eq("complaint_id", req.complaint.id).maybeSingle();
+    if (error) return res.status(500).json({ error: "Could not verify the hearing schedule." });
+    const start = Date.parse(hearing?.scheduled_at);
+    if (!hearing || !["Scheduled", "Completed"].includes(hearing.status) || !Number.isFinite(start) || start > Date.now()) {
+      return res.status(400).json({ error: "Select an applicable hearing for this case whose scheduled time has arrived." });
+    }
+  }
   let attachmentPath = null;
   let originalFilename = null;
 
@@ -49,7 +68,7 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, va
     .single();
 
   // Fallback retry if attachment_path column is missing in legacy schema
-  if (error && error.message && error.message.includes("attachment_path")) {
+  if (req.complaint.type !== "Lupon" && error && error.message?.includes("attachment_path")) {
     const retry = await supabase
       .from("attendance_records")
       .insert(baseRecord)
@@ -59,12 +78,18 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, va
     error = retry.error;
   }
 
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) {
+    if (attachmentPath && req.complaint.type === "Lupon") {
+      const { error: cleanupError } = await supabase.storage.from(BUCKET).remove([attachmentPath]);
+      if (cleanupError) console.error("Could not clean up failed attendance upload:", cleanupError.name);
+    }
+    return res.status(500).json({ error: "Could not save the attendance record." });
+  }
   res.status(201).json(data);
 
   logAudit({
     actorId: req.user.id,
-    action: "Recorded attendance with session snapshot",
+    action: attachmentPath ? "Recorded attendance with session snapshot" : "Recorded attendance",
     module: "Attendance",
     complaintId: req.params.complaintId,
   });
@@ -82,14 +107,6 @@ router.get("/:recordId/attachment", requireAuth, requireCaseAccess, async (req, 
     return res.status(404).json({ error: "Attachment not found" });
   }
 
-  const { data: signed } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(record.attachment_path, 60);
-
-  if (signed?.signedUrl) {
-    return res.redirect(signed.signedUrl);
-  }
-
   const { data: downloadData, error: downloadError } = await supabase.storage
     .from(BUCKET)
     .download(record.attachment_path);
@@ -99,7 +116,7 @@ router.get("/:recordId/attachment", requireAuth, requireCaseAccess, async (req, 
   }
 
   const buffer = Buffer.from(await downloadData.arrayBuffer());
-  res.setHeader("Content-Disposition", `inline; filename="${safeFilename(record.original_filename, "snapshot")}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeFilename(record.original_filename, "snapshot")}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(buffer);
 });

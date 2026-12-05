@@ -13,6 +13,7 @@ function chainable(finalData) {
   const chain = {
     eq: () => chain,
     gte: () => chain,
+    in: () => chain,
     order: () => chain,
     limit: () => chain,
     then: (resolve) => resolve({ data: finalData, error: null }),
@@ -379,6 +380,7 @@ describe("PATCH /complaints/:id/workflow", () => {
     mockSelectCount.mockReset();
     mockUpdate.mockReset();
     mockLogInsert.mockReset();
+    mockSchedulesSelect.mockReset();
     mockLogInsert.mockResolvedValue({ data: null, error: null });
   });
 
@@ -420,19 +422,31 @@ describe("PATCH /complaints/:id/workflow", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects mediation progression when no applicable schedule exists", async () => {
+    mockCurrentStage("Summons issued");
+    mockSchedulesSelect.mockReturnValue(chainable([]));
+    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
+      .patch("/complaints/case-1/workflow")
+      .send({ outcome: "Proceed to mediation", expectedStage: "Summons issued" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/mediation schedule/);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
   it("advances the stage, updates status, and logs the transition on success", async () => {
     mockCurrentStage("Summons issued");
-    mockUpdate.mockReturnValue({
-      eq: () => ({
-        select: () => ({
-          single: () =>
-            Promise.resolve({
-              data: { id: "case-1", workflow_stage: "Punong Barangay mediation", status: "Under Mediation" },
-              error: null,
-            }),
-        }),
+    mockSchedulesSelect.mockReturnValue(chainable([{ id: "mediation-1" }]));
+    const update = {
+      eq: () => update,
+      neq: () => update,
+      select: () => update,
+      maybeSingle: async () => ({
+        data: { id: "case-1", workflow_stage: "Punong Barangay mediation", status: "Under Mediation" },
+        error: null,
       }),
-    });
+    };
+    mockUpdate.mockReturnValue(update);
 
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .patch("/complaints/case-1/workflow")

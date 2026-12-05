@@ -73,6 +73,5 @@ export function getNextStage(stage, outcome) {
 }
 
 export function canActOnStage(stage, role) {
-  if (role === "secretary" && stage !== "Closed") return true;
-  return (STAGE_ACTORS[stage] || []).includes(role);
+  return Object.hasOwn(STAGE_ACTORS, stage) && STAGE_ACTORS[stage].includes(role);
 }

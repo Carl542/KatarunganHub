@@ -77,7 +77,7 @@ function currentNavItem(navItems, pathname) {
   }, null);
 }
 
-export default function DashboardFrame({ navItems, pathname, fullName, initials, roleLabel, barangayName, today, onSignOut, assistant, children }) {
+export default function DashboardFrame({ navItems, pathname, fullName, initials, roleLabel, role, barangayName, today, onSignOut, assistant, children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toggleHintDismissed, setToggleHintDismissed] = useState(false);
@@ -85,7 +85,8 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
   const drawer = useRef(null);
   const desktopToggle = useRef(null);
   const activeItem = currentNavItem(navItems, pathname);
-  const currentPage = activeItem?.label ?? (pathname.startsWith("/dashboard/cases/") ? "Case Details" : "Dashboard");
+  const secretaryDetails = role === "secretary" && /^\/dashboard\/cases\/(?!register$)[^/]+$/.test(pathname);
+  const currentPage = secretaryDetails ? "Case Details" : activeItem?.label ?? (pathname.startsWith("/dashboard/cases/") ? "Case Details" : "Dashboard");
   const navigation = { navItems, pathname, activePath: activeItem?.path, barangayName, onSignOut };
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
@@ -180,6 +181,7 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
                 <Link href="/dashboard">Dashboard</Link>
                 <Icon name="chevron-right" className="size-3 shrink-0" />
               </>}
+              {secretaryDetails && <><Link href="/dashboard/cases">Cases</Link><Icon name="chevron-right" className="size-3 shrink-0" /></>}
               <span aria-current="page">{currentPage}</span>
             </nav>
           </div>

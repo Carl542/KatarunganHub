@@ -7,6 +7,7 @@ import CaseBreakdownChart from "@/components/CaseBreakdownChart";
 import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
+import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
 import { apiFetch } from "@/lib/apiClient";
 import { SECRETARY_CASES_API, summarizeSecretaryCases } from "@/lib/secretaryCaseSummary";
@@ -23,16 +24,6 @@ const STATUS_COLORS = {
   Closed: "#285437",
   "Settlement monitoring": "#786956",
   "Proper disposition": "#9c6b1f",
-};
-const badgeStyles = {
-  New: styles.new,
-  Active: styles.active,
-  "Under Mediation": styles.mediation,
-  "Under Conciliation": styles.conciliation,
-  Settled: styles.settled,
-  Closed: styles.settled,
-  "Settlement monitoring": styles.neutral,
-  "Proper disposition": styles.active,
 };
 const hearingTime = new Intl.DateTimeFormat("en-PH", {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
@@ -108,7 +99,7 @@ function RecentCases({ cases }) {
                   <span className="ref-number block font-semibold text-primary">{record.reference_number}</span>
                   <span className="mt-0.5 block text-foreground-muted">{record.title}</span>
                 </span>
-                <span className={`${styles.badge} ${Object.hasOwn(badgeStyles, record.status) ? badgeStyles[record.status] : styles.neutral}`}>{record.status || "Status missing"}</span>
+                <span className={styles.rowBadge}><SecretaryCaseStatus status={record.status} /></span>
               </Link>
             </li>
           ))}

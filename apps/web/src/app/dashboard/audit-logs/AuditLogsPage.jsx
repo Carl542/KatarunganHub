@@ -5,9 +5,15 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
+import AdminAuditLogs from "./AdminAuditLogs";
 
 export default function AuditLogsPage() {
-  const isAdmin = useCurrentProfile()?.role === "admin";
+  const profile = useCurrentProfile();
+  if (!profile) return <p role="status">Loading audit logs…</p>;
+  return profile.role === "admin" ? <AdminAuditLogs /> : <StaffAuditLogs />;
+}
+
+function StaffAuditLogs() {
   const [logs, setLogs] = useState([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -91,9 +97,7 @@ export default function AuditLogsPage() {
                     <span className="stamp text-primary">{l.module}</span>
                   </td>
                   <td className="px-4 py-3">
-                    {isAdmin && l.complaint?.reference_number ? (
-                      <span className="ref-number">{l.complaint.reference_number}</span>
-                    ) : l.complaint?.reference_number ? (
+                    {l.complaint?.reference_number ? (
                       <Link href={`/dashboard/cases/${l.complaint_id}`} className="ref-number text-primary hover:underline">
                         {l.complaint.reference_number}
                       </Link>

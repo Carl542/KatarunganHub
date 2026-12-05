@@ -82,4 +82,27 @@ describe("GET /audit-logs", () => {
     expect(res.body[0].complaint.reference_number).toBe("REF-2026-000001");
     expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("complaint"));
   });
+
+  it("returns a retryable failure without disclosing database diagnostics", async () => {
+    const range = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "42501", message: "internal database diagnostics" } })
+      .mockResolvedValueOnce({ data: [], error: null });
+    const query = { order: () => query, range };
+    mockSelect.mockReturnValue(query);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const app = buildTestApp({ id: "a1", role: "admin" });
+      const failure = await request(app).get("/audit-logs/admin?offset=0");
+      expect(failure.status).toBe(500);
+      expect(failure.body).toEqual({ error: "Could not load audit logs." });
+      expect(log).toHaveBeenCalledWith("Admin audit log query failed", { code: "42501" });
+
+      const retry = await request(app).get("/audit-logs/admin?offset=0");
+      expect(retry.status).toBe(200);
+      expect(retry.body).toEqual({ entries: [], nextOffset: null });
+      expect(range).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
 });

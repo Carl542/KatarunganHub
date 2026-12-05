@@ -38,4 +38,15 @@ describe("logAudit", () => {
       logAudit({ actorId: "u1", action: "x", module: "Cases", complaintId: "case-1" })
     ).resolves.not.toThrow();
   });
+
+  it("reports a resolved database error without logging its details", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mockInsert.mockResolvedValue({ error: { code: "42501", message: "sensitive database details" } });
+      await logAudit({ actorId: "u1", action: "Updated settings", module: "Settings" });
+      expect(report).toHaveBeenCalledWith("logAudit() insert failed:", "42501");
+    } finally {
+      report.mockRestore();
+    }
+  });
 });

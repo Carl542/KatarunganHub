@@ -1,15 +1,23 @@
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
+import { ROLES } from "@/lib/roles";
 import styles from "./StaffNotificationHistory.module.css";
 
-const STATUS_LABELS = { Sent: "Delivered", Queued: "Pending", Failed: "Failed" };
-const STATUS_STYLES = { Sent: styles.delivered, Queued: styles.pending, Failed: styles.failed };
+const STATUS_LABELS = { Sent: "Sent", Queued: "Pending", Failed: "Failed" };
+const ADMIN_STATUSES = ["Pending", "Sent", "Delivered", "Failed", "Unverified"];
+const STATUS_STYLES = { Sent: styles.all, Pending: styles.pending, Queued: styles.pending, Delivered: styles.delivered, Failed: styles.failed };
 const DATE_RANGES = [["all", "All Dates"], ["today", "Today"], ["7days", "Last 7 days"], ["30days", "Last 30 days"]];
 const COLUMN_NAMES = ["Date", "Message", "Channel", "Status", "Case"];
+const ADMIN_COLUMNS = ["Date & Time", "Message", "Recipient", "Channel", "Status", "Case", "Details"];
 const numberFormat = new Intl.NumberFormat("en-PH");
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
   month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
 });
+export function notificationDate(value) {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : "—";
+}
 
 function NotificationIcon({ name, className = "size-5 shrink-0" }) {
   const paths = {
@@ -21,12 +29,14 @@ function NotificationIcon({ name, className = "size-5 shrink-0" }) {
   return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-function Summary({ counts }) {
+function Summary({ counts, admin }) {
   const metrics = [
-    ["All Notifications", counts.total, "Total notifications", "bell", styles.all],
-    ["Delivered", counts.delivered, `${counts.deliveredPct}% delivered`, "check-circle", styles.delivered],
-    ["Pending", counts.pending, "Waiting for delivery", "clock", styles.pending],
-    ["Failed", counts.failed, "Delivery failed", "x-circle", styles.failed],
+    ["All Notifications", counts.total, admin ? "Matching notifications" : "Total notifications", "bell", styles.all],
+    ["Pending", counts.pending, "Queued or in transit", "clock", styles.pending],
+    ["Sent", counts.sent, admin ? "Accepted or sent to carrier" : `${counts.sentPct}% submitted`, "bell", styles.all],
+    ...(admin ? [["Delivered", counts.delivered, "Confirmed handset delivery", "check-circle", styles.delivered]] : []),
+    ["Failed", counts.failed, "Sending failure recorded", "x-circle", styles.failed],
+    ...(admin && counts.unverified > 0 ? [["Unverified", counts.unverified, "Evidence unavailable", "info", styles.neutral]] : []),
   ];
   return (
     <dl className={styles.metricGrid} aria-label="Notification totals">
@@ -50,7 +60,7 @@ function FilterSelect({ label, value, entries, icon, onChange, disabled }) {
       <span>{label}</span>
       <span className={styles.selectWrap}>
         <NotificationIcon name={icon} className={styles.leadingIcon} />
-        <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} className={styles.control}>
+        <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} className={styles.control}>
           {entries.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>
         <Icon name="chevron-right" className={styles.selectChevron} />
@@ -59,7 +69,7 @@ function FilterSelect({ label, value, entries, icon, onChange, disabled }) {
   );
 }
 
-function NotificationFilters({ filters, setFilters, channels, cases, disabled, canExport, onReset, onExport }) {
+function NotificationFilters({ filters, setFilters, channels, cases, disabled, canExport, onReset, onExport, admin }) {
   const update = (key) => (value) => setFilters((previous) => ({ ...previous, [key]: value }));
   return (
     <section className={`admin-panel ${styles.card} ${styles.filterCard}`} aria-labelledby="notification-filters-title">
@@ -69,7 +79,7 @@ function NotificationFilters({ filters, setFilters, channels, cases, disabled, c
       <div className={styles.filters}>
         <FilterSelect label="Date Range" icon="calendar" value={filters.dateRange} entries={DATE_RANGES} onChange={update("dateRange")} disabled={disabled} />
         <FilterSelect label="Channel" icon="sms" value={filters.channel} entries={[["all", "All Channels"], ...channels.map((channel) => [channel, channel])]} onChange={update("channel")} disabled={disabled} />
-        <FilterSelect label="Status" icon="info" value={filters.status} entries={[["all", "All Statuses"], ...Object.entries(STATUS_LABELS)]} onChange={update("status")} disabled={disabled} />
+        <FilterSelect label="Status" icon="info" value={filters.status} entries={[["all", "All Statuses"], ...(admin ? ADMIN_STATUSES.map((status) => [status, status]) : Object.entries(STATUS_LABELS))]} onChange={update("status")} disabled={disabled} />
         <FilterSelect label="Case" icon="file-text" value={filters.caseId} entries={[["all", "All Cases"], ...cases]} onChange={update("caseId")} disabled={disabled} />
         <div className={styles.filterActions}>
           <button type="button" onClick={onReset} disabled={disabled} className={`admin-button admin-button-secondary ${styles.button}`}><Icon name="refresh-cw" /> Reset Filters</button>
@@ -84,20 +94,48 @@ function Cell({ label, children }) {
   return <td role="cell"><span className={styles.mobileLabel} aria-hidden="true">{label}</span>{children}</td>;
 }
 
-function HistoryTable({ rows, canOpenCases }) {
+function NotificationDetails({ row, onClose }) {
+  const dialog = useRef(null);
+  const title = useId();
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const fields = [
+    ["Recipient role", ROLES[row.recipientRole] || "Not recorded"],
+    ["Current account contact", row.maskedContact || "Not available"],
+    ["Case reference", row.complaint?.reference_number || "—"],
+    ["Recorded at (Asia/Manila)", notificationDate(row.created_at)],
+    ["Channel", row.channel],
+    ["Status", row.status],
+    ["Delivery evidence", row.deliveryDetail],
+    ["Provider timestamps", "Not recorded"],
+  ];
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={title} onCancel={onClose}>
+    <h2 id={title} className="font-display text-xl font-semibold">Notification Details</h2>
+    <h3 className="mt-4 font-semibold">Message</h3>
+    <p className={styles.message}>{row.message || "No safe message content available."}</p>
+    <dl>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <button type="button" className="admin-button admin-button-secondary mt-3" onClick={onClose}>Close</button>
+  </dialog>;
+}
+
+function HistoryTable({ rows, canOpenCases, admin, onDetails }) {
+  const columns = admin ? ADMIN_COLUMNS : COLUMN_NAMES;
   return (
-    <table className={styles.table} role="table" aria-label="Notification delivery history">
-      <colgroup>{COLUMN_NAMES.map((column) => <col key={column} />)}</colgroup>
-      <thead role="rowgroup"><tr role="row">{COLUMN_NAMES.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
+    <table className={styles.table} data-admin={admin || undefined} role="table" aria-label="Notification delivery history">
+      <colgroup>{columns.map((column) => <col key={column} />)}</colgroup>
+      <thead role="rowgroup"><tr role="row">{columns.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
       <tbody role="rowgroup">
         {rows.map((row) => {
-          const date = new Date(row.created_at);
           return (
             <tr key={row.id} role="row">
               <Cell label="Date">
-                {row.created_at && !Number.isNaN(date.getTime()) ? <time dateTime={row.created_at} className="text-foreground-muted">{dateFormat.format(date)}</time> : "—"}
+                <time dateTime={row.created_at} className="text-foreground-muted">{notificationDate(row.created_at)}</time>
               </Cell>
-              <Cell label="Message"><span className={styles.message}>{row.message}</span></Cell>
+              <Cell label="Message"><span className={admin ? `${styles.message} ${styles.preview}` : styles.message}>{row.message || "—"}</span></Cell>
+              {admin && <Cell label="Recipient"><div>{ROLES[row.recipientRole] || "—"}<br /><span className="text-foreground-muted">{row.maskedContact || "—"}</span></div></Cell>}
               <Cell label="Channel">
                 <span className={styles.channel}>
                   <NotificationIcon name={row.channel?.toLowerCase() === "sms" ? "sms" : "mail"} className="size-4 shrink-0 text-foreground-muted" />
@@ -114,6 +152,7 @@ function HistoryTable({ rows, canOpenCases }) {
                   <span className="ref-number">{row.complaint.reference_number}</span>
                 ) : <span className="text-foreground-muted">—</span>}
               </Cell>
+              {admin && <Cell label="Details"><button type="button" onClick={() => onDetails(row)} className={`admin-button admin-button-secondary ${styles.detailsButton}`}>View details</button></Cell>}
             </tr>
           );
         })}
@@ -144,14 +183,16 @@ export default function StaffNotificationHistory({
   canOpenCases, query, onQueryChange, filters, setFilters, channels, cases, counts, loading, error,
   rows, filteredCount, pageStart, pageEnd, currentPage, totalPages, pageSize, pageSizeOptions,
   onPageSizeChange, onPrevious, onNext, onReset, onExport,
+  admin = false, totalRecords = counts.total, onRetry,
 }) {
   const unavailable = loading || Boolean(error);
+  const [selected, setSelected] = useState(null);
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-admin={admin || undefined}>
       <header className={styles.pageHeading}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Notifications</h1>
-          <p className="mt-1 text-sm text-foreground-muted">Delivery history for SMS and email alerts.</p>
+          <p className="mt-1 text-sm text-foreground-muted">{admin ? "SMS notification history. Times shown in Asia/Manila." : "Notification delivery history."}</p>
         </div>
         <div className={styles.search}>
           <Icon name="search" className={styles.leadingIcon} />
@@ -159,8 +200,8 @@ export default function StaffNotificationHistory({
         </div>
       </header>
 
-      {!unavailable && <Summary counts={counts} />}
-      <NotificationFilters {...{ filters, setFilters, channels, cases, onReset, onExport }} disabled={unavailable} canExport={!unavailable && counts.total > 0} />
+      {!unavailable && <Summary counts={counts} admin={admin} />}
+      <NotificationFilters {...{ filters, setFilters, channels, cases, onReset, onExport, admin }} disabled={unavailable} canExport={!unavailable && filteredCount > 0} />
 
       <section className={`admin-panel ${styles.card}`} aria-labelledby="notification-history-title" aria-busy={loading}>
         <header className={styles.historyHeading}>
@@ -168,15 +209,18 @@ export default function StaffNotificationHistory({
           {!unavailable && <p className="text-sm text-foreground-muted">{numberFormat.format(filteredCount)} notification{filteredCount === 1 ? "" : "s"}</p>}
         </header>
         {loading && <p role="status" className={styles.historyState}>Loading notifications…</p>}
-        {error && <p role="alert" className={`${styles.historyState} text-danger`}>{error}</p>}
-        {!unavailable && rows.length === 0 && <p role="status" className={styles.historyState}>{counts.total ? "No notifications match your filters." : "No notifications yet."}</p>}
+        {error && <div role="alert" className={`${styles.historyState} text-danger`}>{error}
+          {onRetry && <button type="button" onClick={onRetry} className="admin-button admin-button-secondary ms-3">Retry</button>}
+        </div>}
+        {!unavailable && rows.length === 0 && <p role="status" className={styles.historyState}>{totalRecords ? "No notifications match your filters." : "No notifications yet."}</p>}
         {!unavailable && rows.length > 0 && (
           <>
-            <HistoryTable rows={rows} canOpenCases={canOpenCases} />
+            <HistoryTable rows={rows} canOpenCases={canOpenCases} admin={admin} onDetails={setSelected} />
             <Pagination {...{ filteredCount, pageStart, pageEnd, pageSize, pageSizeOptions, currentPage, totalPages, onPageSizeChange, onPrevious, onNext }} />
           </>
         )}
       </section>
+      {selected && <NotificationDetails row={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

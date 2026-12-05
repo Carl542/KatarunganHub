@@ -7,6 +7,7 @@ import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
 import StaffNotificationHistory from "./StaffNotificationHistory";
+import AdminNotifications from "./AdminNotifications";
 
 const STATUS_COLOR = {
   Sent: "text-accent",
@@ -15,7 +16,7 @@ const STATUS_COLOR = {
 };
 
 const STATUS_DISPLAY = {
-  Sent: "Delivered",
+  Sent: "Sent",
   Queued: "Queued",
   Failed: "Failed",
 };
@@ -66,6 +67,10 @@ function formatNotificationDate(dateStr) {
 
 export default function NotificationsPage() {
   const profile = useCurrentProfile();
+  return profile?.role === "admin" ? <AdminNotifications /> : <RoleNotifications profile={profile} />;
+}
+
+function RoleNotifications({ profile }) {
   const isCitizen = ["complainant", "respondent"].includes(profile?.role);
 
   const [notifications, setNotifications] = useState([]);
@@ -113,10 +118,10 @@ export default function NotificationsPage() {
   }, [query, filters, pageSize]);
 
   const total = notifications.length;
-  const delivered = notifications.filter((n) => n.status === "Sent").length;
+  const sent = notifications.filter((n) => n.status === "Sent").length;
   const pending = notifications.filter((n) => n.status === "Queued").length;
   const failed = notifications.filter((n) => n.status === "Failed").length;
-  const deliveredPct = total > 0 ? Math.round((delivered / total) * 100) : 0;
+  const sentPct = total > 0 ? Math.round((sent / total) * 100) : 0;
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -183,7 +188,7 @@ export default function NotificationsPage() {
         setFilters={setFilters}
         channels={channels}
         cases={cases}
-        counts={{ total, delivered, pending, failed, deliveredPct }}
+        counts={{ total, sent, pending, failed, sentPct }}
         loading={loading}
         error={error}
         rows={pageRows}
@@ -369,11 +374,11 @@ export default function NotificationsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
             <StatCard label="All Notifications" value={total} icon="bell" color="primary" subtitle="Total notifications" />
             <StatCard
-              label="Delivered"
-              value={delivered}
+              label="Sent"
+              value={sent}
               icon="check-circle"
               color="accent"
-              subtitle={`${deliveredPct}% delivered`}
+              subtitle={`${sentPct}% submitted`}
             />
             <StatCard label="Pending" value={pending} icon="clock" color="warning" subtitle="Waiting for delivery" />
             <StatCard label="Failed" value={failed} icon="x-circle" color="danger" subtitle="Delivery failed" />

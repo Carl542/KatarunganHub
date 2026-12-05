@@ -58,4 +58,34 @@ describe("GET /notifications", () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
   });
+
+  it("blocks all non-admin roles from the monitoring endpoint", async () => {
+    for (const role of ["punong", "secretary", "lupon", "complainant", "respondent"]) {
+      expect((await request(buildTestApp({ role })).get("/notifications/admin")).status).toBe(403);
+    }
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("projects masked SMS records, distinguishes evidence, and keeps notifications with the same message", async () => {
+    const row = {
+      message: "<script>secret()</script><b>Reminder</b> +63 917 123 4567 email@fixture.test",
+      complaint: { reference_number: "REF-1", title: "Private title" },
+      recipient: { phone_number: "09171234567", role: "respondent", full_name: "Private name" },
+    };
+    const range = vi.fn().mockResolvedValue({ data: ["Sent", "Submitted", "CarrierSent", "Queued", "Failed", "Delivered"]
+      .map((status, index) => ({ ...row, id: String(index), status })), error: null });
+    const lookup = { ilike: vi.fn(() => lookup), order: () => lookup, range };
+    mockSelect.mockReturnValue(lookup);
+    const res = await request(buildTestApp({ role: "admin" })).get("/notifications/admin?offset=250");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(lookup.ilike).toHaveBeenCalledWith("channel", "sms");
+    expect(range).toHaveBeenCalledWith(250, 499);
+    expect(res.body.entries.map(({ status }) => status)).toEqual(["Sent", "Sent", "Sent", "Pending", "Failed", "Unverified"]);
+    expect(res.body.entries[0]).toMatchObject({
+      message: "Reminder [number hidden] [email hidden]", recipientRole: "respondent",
+      maskedContact: "•••• 4567", complaint: { reference_number: "REF-1" },
+    });
+    expect(JSON.stringify(res.body)).not.toMatch(/Private|09171234567|email@fixture|secret\(\)/);
+  });
 });

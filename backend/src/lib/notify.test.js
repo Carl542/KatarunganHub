@@ -27,7 +27,7 @@ describe("notify", () => {
       }),
     });
     mockNotificationsUpdate.mockReturnValue({ eq: () => Promise.resolve({ data: null, error: null }) });
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true })));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: async () => [{ status: "Sent" }] })));
     process.env.SEMAPHORE_API_KEY = "test-key";
   });
 
@@ -81,8 +81,18 @@ describe("notify", () => {
     expect(body.get("apikey")).toBe("test-key");
     expect(body.get("number")).toBe("09171234567");
     expect(body.get("message")).toBe("Case updated");
-    expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "Sent" });
+    expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "CarrierSent" });
   });
+
+  it.each([["Queued", "Queued"], ["Pending", "Queued"], ["Refunded", "Failed"], ["Failed", "Failed"], ["Delivered", "Unverified"]])(
+    "uses Semaphore payload state %s rather than HTTP acceptance",
+    async (providerStatus, storedStatus) => {
+      mockProfilesSelect.mockReturnValue({ eq: () => ({ single: async () => ({ data: { phone_number: "09171234567" } }) }) });
+      fetch.mockResolvedValue({ ok: true, json: async () => [{ status: providerStatus }] });
+      await notify({ recipientId: "u1", message: "Fixture" });
+      expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: storedStatus });
+    },
+  );
 
   it("marks the notification Failed when the recipient has no phone number", async () => {
     mockProfilesSelect.mockReturnValue({
@@ -104,6 +114,13 @@ describe("notify", () => {
     await notify({ recipientId: "u1", complaintId: "case-1", message: "x" });
 
     expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "Failed" });
+  });
+
+  it("records uncertainty when the request ends without a provider response", async () => {
+    mockProfilesSelect.mockReturnValue({ eq: () => ({ single: async () => ({ data: { phone_number: "09171234567" } }) }) });
+    fetch.mockRejectedValue(new Error("Connection timed out"));
+    await notify({ recipientId: "u1", message: "Fixture" });
+    expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "Unverified" });
   });
 
   it("skips SMS sending entirely when SEMAPHORE_API_KEY is not configured", async () => {
@@ -140,7 +157,7 @@ describe("notify", () => {
         }),
       })
     );
-    expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "Sent" });
+    expect(mockNotificationsUpdate).toHaveBeenCalledWith({ status: "Submitted" });
 
     delete process.env.TEXTBEE_API_KEY;
     delete process.env.TEXTBEE_DEVICE_ID;

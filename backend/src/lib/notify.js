@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./supabaseClient.js";
+import { semaphoreSubmissionStatus } from "./notificationDelivery.js";
 
 const SEMAPHORE_API_URL = "https://api.semaphore.co/api/v4/messages";
 
@@ -15,7 +16,7 @@ function formatPhNumber(num) {
 }
 
 // Writes a queued notification record, then sends through Textbee.dev or Semaphore
-// if configured, updating the row's status to Sent/Failed.
+// if configured, recording the submission result in the existing status field.
 export async function notify({ recipientId, complaintId, message, channel = "SMS" }) {
   if (!recipientId) return;
 
@@ -85,11 +86,11 @@ async function sendTextbeeSms(supabase, notificationId, recipientId, message) {
 
     await supabase
       .from("notifications")
-      .update({ status: response.ok ? "Sent" : "Failed" })
+      .update({ status: response.ok ? "Submitted" : "Failed" })
       .eq("id", notificationId);
   } catch (err) {
     console.error("sendTextbeeSms() failed:", err.message);
-    await supabase.from("notifications").update({ status: "Failed" }).eq("id", notificationId);
+    await supabase.from("notifications").update({ status: "Unverified" }).eq("id", notificationId);
   }
 }
 
@@ -115,12 +116,15 @@ async function sendSemaphoreSms(supabase, notificationId, recipientId, message) 
 
     const response = await fetch(SEMAPHORE_API_URL, { method: "POST", body });
 
+    const status = response.ok
+      ? semaphoreSubmissionStatus(await response.json().catch(() => null))
+      : "Failed";
     await supabase
       .from("notifications")
-      .update({ status: response.ok ? "Sent" : "Failed" })
+      .update({ status })
       .eq("id", notificationId);
   } catch (err) {
     console.error("sendSemaphoreSms() failed:", err.message);
-    await supabase.from("notifications").update({ status: "Failed" }).eq("id", notificationId);
+    await supabase.from("notifications").update({ status: "Unverified" }).eq("id", notificationId);
   }
 }

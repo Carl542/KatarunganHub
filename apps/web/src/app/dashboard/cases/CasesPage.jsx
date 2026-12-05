@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
+import { SECRETARY_CASES_API, SECRETARY_CASE_FILTERS, secretaryCaseGroup } from "@/lib/secretaryCaseSummary";
 
 const STATUS_COLOR = {
   Closed: "text-accent",
@@ -16,6 +18,9 @@ const STATUS_COLOR = {
 
 export default function CasesPage() {
   const profile = useCurrentProfile();
+  const secretary = profile?.role === "secretary";
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [cases, setCases] = useState([]);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -24,11 +29,25 @@ export default function CasesPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch("/complaints")
+    apiFetch(secretary ? SECRETARY_CASES_API : "/complaints")
       .then(setCases)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [secretary]);
+
+  const group = searchParams.get("group");
+  const secretaryFilter = Object.hasOwn(SECRETARY_CASE_FILTERS, group) ? group : "all";
+
+  function changeStatus(value) {
+    if (!secretary) {
+      setStatusFilter(value);
+      return;
+    }
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === "all") params.delete("group");
+    else params.set("group", value);
+    router.replace(params.size ? `?${params}` : "/dashboard/cases", { scroll: false });
+  }
 
   const filtered = cases.filter((c) => {
     const q = query.toLowerCase();
@@ -52,7 +71,9 @@ export default function CasesPage() {
         ? isPangkatMember
         : c.type === typeFilter;
 
-    const matchesStatus =
+    const matchesStatus = secretary
+      ? secretaryFilter === "all" || secretaryCaseGroup(c.status) === secretaryFilter
+      :
       statusFilter === "all" ||
       (statusFilter === "in_progress"
         ? c.status === "Under Mediation" || c.status === "Active"
@@ -83,14 +104,17 @@ export default function CasesPage() {
               </select>
 
               <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Case status"
+                value={secretary ? secretaryFilter : statusFilter}
+                onChange={(e) => changeStatus(e.target.value)}
                 className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary text-sm font-medium"
               >
+                {secretary ? Object.entries(SECRETARY_CASE_FILTERS).map(([value, label]) => <option key={value} value={value}>{label}</option>) : <>
                 <option value="all">All Statuses</option>
                 <option value="New">New (Intake)</option>
                 <option value="in_progress">In Progress</option>
                 <option value="Closed">Closed / Resolved</option>
+                </>}
               </select>
 
               <div className="relative w-full sm:w-64">

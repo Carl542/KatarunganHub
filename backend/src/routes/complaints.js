@@ -135,6 +135,24 @@ router.get("/", requireAuth, requireRole("punong", "secretary", "lupon", "compla
   res.json(data);
 });
 
+router.get("/secretary-dashboard", requireAuth, requireRole("secretary"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const baseFields = "id, reference_number, title, type, status, workflow_stage, filed_at";
+  const hearingFields = "hearings:mediation_schedules(id,type,status,scheduled_at,attendance:attendance_records(complaint_id,complainant_attendance,respondent_attendance,created_at))";
+  const fields = req.query.hearings === "true" ? `${baseFields}, ${hearingFields}` : baseFields;
+  const supabase = getSupabaseClient();
+  const cases = [];
+  const batchSize = 500;
+  for (let offset = 0; ; offset += batchSize) {
+    const { data, error } = await supabase.from("complaints").select(fields)
+      .order("filed_at", { ascending: false }).order("id", { ascending: false })
+      .range(offset, offset + batchSize - 1);
+    if (error) return res.status(500).json({ error: "Could not load Secretary case records." });
+    cases.push(...data);
+    if (data.length < batchSize) return res.json(cases);
+  }
+});
+
 router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "complainant", "respondent"), async (req, res) => {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase

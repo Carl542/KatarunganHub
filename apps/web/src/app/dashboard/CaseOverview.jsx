@@ -9,7 +9,6 @@ import CaseBreakdownChart from "@/components/CaseBreakdownChart";
 import StatCard from "@/components/StatCard";
 import Icon from "@/components/Icon";
 import { tooltipStyle, lineCursorStroke } from "@/lib/chartTheme";
-import SecretaryOverview from "./SecretaryOverview";
 
 const MEDIATION_PERIOD_DAYS = 15; // Katarungang Pambarangay statutory mediation period (RA 7160 Sec. 410)
 
@@ -30,7 +29,7 @@ function lastNMonths(n) {
   return out;
 }
 
-export default function CaseOverview({ secretary = false }) {
+export default function CaseOverview() {
   const [cases, setCases] = useState(null);
   const [upcoming, setUpcoming] = useState([]);
   const [error, setError] = useState("");
@@ -52,7 +51,7 @@ export default function CaseOverview({ secretary = false }) {
     fetchOverview();
   }, []);
 
-  if (loading) return <p role={secretary ? "status" : undefined} className="text-foreground-muted">Loading overview…</p>;
+  if (loading) return <p className="text-foreground-muted">Loading overview…</p>;
   if (error)
     return (
       <div className="bg-rose-50 border border-rose-200 rounded-md p-6 max-w-xl my-4 flex flex-col gap-3">
@@ -110,9 +109,6 @@ export default function CaseOverview({ secretary = false }) {
     .slice(0, 5);
 
   const recentCases = [...cases].sort((a, b) => new Date(b.filed_at) - new Date(a.filed_at)).slice(0, 5);
-  if (secretary) {
-    return <SecretaryOverview total={cases.length} {...{ pending, inProgress, resolved, byStatus, perMonth, recentCases, upcoming, priority }} />;
-  }
 
   return (
     <div>

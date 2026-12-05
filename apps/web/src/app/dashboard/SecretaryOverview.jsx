@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CaseBreakdownChart from "@/components/CaseBreakdownChart";
@@ -5,6 +8,8 @@ import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
 import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
+import { apiFetch } from "@/lib/apiClient";
+import { SECRETARY_CASES_API, summarizeSecretaryCases } from "@/lib/secretaryCaseSummary";
 import styles from "./SecretaryOverview.module.css";
 
 const CASES_URL = "/dashboard/cases";
@@ -12,10 +17,10 @@ const SCHEDULES_URL = "/dashboard/schedules";
 const STATUS_COLORS = {
   New: "#0038a8",
   Active: "#c9a227",
-  "Under Mediation": "#3f6b4b",
+  "Under Mediation": "#79559a",
   "Under Conciliation": "#356d88",
   Settled: "#577653",
-  Closed: "#c8102e",
+  Closed: "#285437",
   "Settlement monitoring": "#786956",
   "Proper disposition": "#9c6b1f",
 };
@@ -24,14 +29,15 @@ const badgeStyles = {
   Active: styles.active,
   "Under Mediation": styles.mediation,
   "Under Conciliation": styles.conciliation,
-  Settled: styles.mediation,
-  Closed: styles.mediation,
+  Settled: styles.settled,
+  Closed: styles.settled,
   "Settlement monitoring": styles.neutral,
   "Proper disposition": styles.active,
 };
 const hearingTime = new Intl.DateTimeFormat("en-PH", {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
 });
+const deadlineDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
 const statusLayout = {
   body: styles.statusLayout,
   plot: styles.statusPlot,
@@ -102,7 +108,7 @@ function RecentCases({ cases }) {
                   <span className="ref-number block font-semibold text-primary">{record.reference_number}</span>
                   <span className="mt-0.5 block text-foreground-muted">{record.title}</span>
                 </span>
-                <span className={`${styles.badge} ${badgeStyles[record.status] || styles.neutral}`}>{record.status}</span>
+                <span className={`${styles.badge} ${Object.hasOwn(badgeStyles, record.status) ? badgeStyles[record.status] : styles.neutral}`}>{record.status || "Status missing"}</span>
               </Link>
             </li>
           ))}
@@ -114,7 +120,7 @@ function RecentCases({ cases }) {
 
 function SchedulePanel({ schedules }) {
   return (
-    <Panel title="Upcoming Mediation Schedule" action={<Action href={SCHEDULES_URL}>View calendar <Icon name="arrow-right" /></Action>}>
+    <Panel title="Upcoming Hearings" action={<Action href={SCHEDULES_URL}>View Calendar <Icon name="arrow-right" /></Action>}>
       {schedules.length === 0 ? <p className={styles.empty}>Nothing scheduled.</p> : (
         <ul className={styles.list}>
           {schedules.map((schedule) => (
@@ -122,7 +128,7 @@ function SchedulePanel({ schedules }) {
               <Link href={`${CASES_URL}/${schedule.complaint_id}`} className={styles.rowLink}>
                 <span className="min-w-0">
                   <span className="block font-medium">{schedule.type}</span>
-                  {schedule.complaint?.reference_number && <span className="ref-number block text-xs text-foreground-muted">{schedule.complaint.reference_number}</span>}
+                  <span className="ref-number block text-xs text-foreground-muted">{schedule.reference_number}</span>
                 </span>
                 <time dateTime={schedule.scheduled_at} className="text-xs text-foreground-muted">{hearingTime.format(new Date(schedule.scheduled_at))}</time>
               </Link>
@@ -134,17 +140,21 @@ function SchedulePanel({ schedules }) {
   );
 }
 
-function PriorityPanel({ cases }) {
+function AttentionPanel({ cases }) {
   return (
-    <Panel title="Priority Cases" action={<span className="text-xs text-foreground-muted" title="Statutory mediation period under RA 7160 Sec. 410">15-day KP deadline</span>}>
-      {cases.length === 0 ? <p className={styles.empty}>No active cases.</p> : (
+    <Panel title="Cases Requiring Attention">
+      <p className={styles.panelNote}>Mediation deadlines within five days or overdue, based on recorded first meetings.</p>
+      {cases.length === 0 ? <p className={styles.empty}>No verified deadlines are due soon or overdue.</p> : (
         <ul className={styles.list}>
           {cases.map((record) => (
             <li key={record.id}>
               <Link href={`${CASES_URL}/${record.id}`} className={styles.rowLink}>
-                <span className="ref-number min-w-0 font-semibold text-primary">{record.reference_number}</span>
-                <span className={`${styles.badge} ${record.daysLeft <= 2 ? styles.closed : record.daysLeft <= 5 ? styles.active : styles.neutral}`}>
-                  {record.daysLeft < 0 ? "Overdue" : `${record.daysLeft} day${record.daysLeft === 1 ? "" : "s"} left`}
+                <span className="min-w-0">
+                  <span className="ref-number block font-semibold text-primary">{record.reference_number}</span>
+                  <time dateTime={record.deadline} className="block text-xs text-foreground-muted">Due {deadlineDate.format(new Date(record.deadline))}</time>
+                </span>
+                <span className={`${styles.badge} ${record.daysLeft < 0 ? styles.overdue : styles.active}`}>
+                  {record.daysLeft < 0 ? "Overdue" : record.daysLeft === 0 ? "Due today" : `Due in ${record.daysLeft} day${record.daysLeft === 1 ? "" : "s"}`}
                 </span>
               </Link>
             </li>
@@ -155,9 +165,26 @@ function PriorityPanel({ cases }) {
   );
 }
 
-export default function SecretaryOverview({ total, pending, inProgress, resolved, byStatus, perMonth, recentCases, upcoming, priority }) {
-  const otherStatuses = total - pending - inProgress - resolved;
-  const statusColors = Object.keys(byStatus).map((status, index) => STATUS_COLORS[status] || CHART_COLORS[index % CHART_COLORS.length]);
+export default function SecretaryOverview() {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    apiFetch(`${SECRETARY_CASES_API}?hearings=true`)
+      .then((cases) => { if (current) setResult({ cases }); })
+      .catch(() => { if (current) setResult({ error: true }); });
+    return () => { current = false; };
+  }, [attempt]);
+
+  if (!result) return <p role="status" className="text-foreground-muted">Loading overview…</p>;
+  if (result.error) return <div role="alert" className={styles.classificationNote}>
+    <span>Could not load the Secretary Dashboard.</span>
+    <button type="button" className="admin-button admin-button-secondary" onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Retry</button>
+  </div>;
+
+  const { total, counts, byStatus, perMonth, recentCases, upcoming, attention } = summarizeSecretaryCases(result.cases);
+  const statusColors = Object.keys(byStatus).map((status, index) =>
+    Object.hasOwn(STATUS_COLORS, status) ? STATUS_COLORS[status] : CHART_COLORS[index % CHART_COLORS.length]);
 
   return (
     <div className={styles.overview}>
@@ -173,14 +200,14 @@ export default function SecretaryOverview({ total, pending, inProgress, resolved
       <section aria-label="Case totals">
         <div className={styles.metrics}>
           <StatCard admin label="Total Cases" value={total} href={CASES_URL} icon="clipboard-list" color="primary" />
-          <StatCard admin label="Pending Cases" value={pending} href={CASES_URL} icon="file-text" color="warning" />
-          <StatCard admin label="In Progress" value={inProgress} href={CASES_URL} icon="info" color="brass" />
-          <StatCard admin label="Resolved Cases" value={resolved} href={CASES_URL} icon="check-circle" color="accent" />
+          <StatCard admin label="New Cases" value={counts.new} href={`${CASES_URL}?group=new`} icon="file-text" color="primary" />
+          <StatCard admin label="Ongoing Cases" value={counts.ongoing} href={`${CASES_URL}?group=ongoing`} icon="info" color="brass" />
+          <StatCard admin label="Closed Cases" value={counts.closed} href={`${CASES_URL}?group=closed`} icon="check-circle" color="accent" />
         </div>
-        {otherStatuses > 0 && (
+        {counts.unclassified > 0 && (
           <p className={styles.classificationNote}>
             <Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
-            <span><strong>{otherStatuses} {otherStatuses === 1 ? "case is" : "cases are"}</strong> included in Total Cases but fall outside Pending, In Progress, and Resolved.</span>
+            <span><Link href={`${CASES_URL}?group=unclassified`} className="font-semibold text-primary underline">{counts.unclassified} unclassified {counts.unclassified === 1 ? "case" : "cases"}</Link> included in Total Cases. Their recorded status needs review.</span>
           </p>
         )}
       </section>
@@ -196,7 +223,7 @@ export default function SecretaryOverview({ total, pending, inProgress, resolved
         <RecentCases cases={recentCases} />
         <div className={styles.followUpPanels}>
           <SchedulePanel schedules={upcoming} />
-          <PriorityPanel cases={priority} />
+          <AttentionPanel cases={attention} />
         </div>
       </div>
     </div>

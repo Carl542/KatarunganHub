@@ -37,9 +37,13 @@ function chainable(finalData) {
   // the object is awaitable (thenable) to resolve with { data, error }.
   const chain = {
     gte: () => chain,
+    lt: () => chain,
     lte: () => chain,
     eq: () => chain,
     in: () => chain,
+    order: () => chain,
+    range: () => chain,
+    ilike: () => chain,
     then: (resolve) => resolve({ data: finalData, error: null }),
   };
   return chain;
@@ -113,6 +117,64 @@ describe("GET /reports/summary", () => {
     expect(res.body.byStatus).toEqual({ New: 1 });
     expect(res.body).not.toHaveProperty("byProponent");
     expect(mockSelect.mock.calls[0][0]).not.toContain("complainant");
+  });
+
+  it("uses inclusive Manila filing days, counts open workflow statuses, and groups filings by month", async () => {
+    const chain = chainable([
+      { id: "a", status: "Settlement monitoring", type: "Lupon", filed_at: "2026-01-31T15:59:00Z" },
+      { id: "b", status: "Closed", type: "Non-Lupon", filed_at: "2026-01-31T16:00:00Z" },
+      { id: "c", status: "Proper disposition", type: "Lupon", filed_at: "2026-02-28T15:59:00Z" },
+    ]);
+    const start = vi.spyOn(chain, "gte");
+    const end = vi.spyOn(chain, "lt");
+    const search = vi.spyOn(chain, "ilike");
+    mockSelect.mockReturnValue(chain);
+    const res = await request(buildTestApp({ role: "admin" }))
+      .get("/reports/summary?dateFrom=2026-01-31&dateTo=2026-02-28&search=REF");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ total: 3, active: 2, closed: 1, byMonth: { "2026-01": 1, "2026-02": 2 } });
+    expect(start).toHaveBeenCalledWith("filed_at", "2026-01-30T16:00:00.000Z");
+    expect(end).toHaveBeenCalledWith("filed_at", "2026-02-28T16:00:00.000Z");
+    expect(search).toHaveBeenCalledWith("reference_number", "%REF%");
+  });
+
+  it("pages through Admin filings beyond the first result batch", async () => {
+    const rows = Array.from({ length: 501 }, (_, id) => ({
+      id, status: "Closed", type: "Non-Lupon", filed_at: "2026-02-01T00:00:00Z",
+    }));
+    const range = vi.fn((from, to) => Promise.resolve({ data: rows.slice(from, to + 1), error: null }));
+    mockSelect.mockReturnValue({ order: () => ({ range }) });
+    const res = await request(buildTestApp({ role: "admin" })).get("/reports/summary");
+    expect(res.body).toMatchObject({ total: 501, closed: 501, byMonth: { "2026-02": 501 } });
+    expect(range.mock.calls).toEqual([[0, 499], [500, 999]]);
+  });
+
+  it("counts distinct cases per eligible Pangkat official without merging namesakes", async () => {
+    mockSelect.mockReturnValue(chainable([
+      { id: "c1", status: "New", type: "Lupon" },
+      { id: "c2", status: "Closed", type: "Lupon" },
+      { id: "c3", status: "Closed", type: "Non-Lupon" },
+    ]));
+    const officer = { id: "l1", full_name: "Elena Cruz", role: "lupon" };
+    const namesake = { id: "l2", full_name: "Elena Cruz", role: "secretary" };
+    const ineligible = { id: "a1", full_name: "Administrator", role: "admin" };
+    const formations = chainable([
+      { complaint_id: "c1", chairperson: officer, secretary: namesake, member: ineligible },
+      { complaint_id: "c1", chairperson: namesake, member: officer },
+      { complaint_id: "c2", chairperson: officer },
+    ]);
+    const selectCases = vi.spyOn(formations, "in");
+    mockPangkatSelect.mockReturnValue(formations);
+    const res = await request(buildTestApp({ role: "admin" })).get("/reports/summary");
+    expect(res.body.byLupon).toEqual({ "Elena Cruz": 2, "Elena Cruz (2)": 1 });
+    expect(selectCases).toHaveBeenCalledWith("complaint_id", ["c1", "c2"]);
+  });
+
+  it("rejects invalid and reversed report dates", async () => {
+    const app = buildTestApp({ role: "admin" });
+    for (const query of ["dateFrom=2026-02-30", "dateFrom=2026-03-02&dateTo=2026-03-01"]) {
+      expect((await request(app).get(`/reports/summary?${query}`)).status).toBe(400);
+    }
   });
 
   it("aggregates byLupon from Pangkat formations tied to the filtered cases", async () => {

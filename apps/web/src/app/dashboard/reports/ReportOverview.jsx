@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
 import UserPicker from "@/components/UserPicker";
+import { apiFetch } from "@/lib/apiClient";
 import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
 import styles from "./ReportOverview.module.css";
 
@@ -26,7 +27,9 @@ const CATEGORY_TICK = { fontSize: 13, fill: "#334155" };
 const AXIS_TICK = { fontSize: 13, fill: "#64748b" };
 const TYPES = [["All", "All Types"], ["Lupon", "Lupon Cases"], ["Non-Lupon", "Non-Lupon Cases"]];
 const STATUSES = [["All", "All Statuses"], ...["New", "Active", "Under Mediation", "Under Conciliation", "Settled", "Closed"].map((value) => [value, value])];
+const ADMIN_STATUSES = [...STATUSES, ...["Settlement monitoring", "Proper disposition"].map((value) => [value, value])];
 const numberFormat = new Intl.NumberFormat("en-PH");
+const monthFormat = new Intl.DateTimeFormat("en-PH", { month: "short", year: "numeric", timeZone: "UTC" });
 
 function integerAxis(values) {
   const highest = values.reduce((max, value) => Math.max(max, value), 1);
@@ -61,7 +64,7 @@ function FilterField({ label, children, icon, className = "" }) {
 function SelectField({ label, value, options, onChange }) {
   return (
     <FilterField label={label}>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
       </select>
       <Icon name="chevron-right" className={styles.selectIcon} />
@@ -69,7 +72,35 @@ function SelectField({ label, value, options, onChange }) {
   );
 }
 
-function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onReset, secretary }) {
+function FilingStaff({ staffRoles, filters, setFilters }) {
+  const [staff, setStaff] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let ignore = false;
+    apiFetch("/users/lookup").then((users) => {
+      if (!ignore) setStaff(users.filter((user) => staffRoles.includes(user.role)));
+    }).catch(() => { if (!ignore) setFailed(true); });
+    return () => { ignore = true; };
+  }, [staffRoles, attempt]);
+  return (
+    <div className="min-w-0">
+      <FilterField label="Filed By">
+        <select aria-label="Filed By" value={filters.filedBy} disabled={!staff} onChange={(event) => {
+          const person = staff.find((user) => user.id === event.target.value);
+          setFilters((previous) => ({ ...previous, filedBy: person?.id || "", filedByLabel: person?.full_name || "" }));
+        }}>
+          <option value="">{failed ? "Staff list unavailable" : staff ? "Any staff member" : "Loading staff…"}</option>
+          {staff?.map(({ id, full_name, role }) => <option key={id} value={id}>{full_name} ({role})</option>)}
+        </select>
+        <Icon name="chevron-right" className={styles.selectIcon} />
+      </FilterField>
+      {failed && <button type="button" className="text-xs text-primary underline" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry staff lookup</button>}
+    </div>
+  );
+}
+
+function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onReset, secretary, admin }) {
   const update = (key) => (value) => setFilters((previous) => ({ ...previous, [key]: value }));
   return (
     <section className={`admin-panel ${styles.card} ${styles.filters} print:hidden`} aria-labelledby="report-filters-title">
@@ -77,17 +108,17 @@ function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onRe
         <ReportIcon name="filter" /> Report Filters
       </h2>
       <form className={styles.filterGrid} onSubmit={(event) => { event.preventDefault(); if (!loading) onApply(); }}>
-        <FilterField label={secretary ? "Search by Title or Reference" : "Search (Barangay / Title)"} icon="search" className={styles.searchField}>
-          <input type="search" placeholder={secretary ? "Search cases…" : "Search by barangay or title…"} value={filters.search} onChange={(event) => update("search")(event.target.value)} />
+        <FilterField label={admin ? "Case Reference" : secretary ? "Search by Title or Reference" : "Search (Barangay / Title)"} icon="search" className={styles.searchField}>
+          <input type="search" placeholder={admin ? "Search by case reference" : secretary ? "Search cases…" : "Search by barangay or title…"} value={filters.search} onChange={(event) => update("search")(event.target.value)} />
         </FilterField>
         <SelectField label="Case Type" value={filters.type} options={TYPES} onChange={update("type")} />
-        <SelectField label="Status Filter" value={filters.status} options={STATUSES} onChange={update("status")} />
+        <SelectField label="Status Filter" value={filters.status} options={admin ? ADMIN_STATUSES : STATUSES} onChange={update("status")} />
         <FilterField label="Filed From"><input type="date" value={filters.dateFrom} onChange={(event) => update("dateFrom")(event.target.value)} /></FilterField>
         <FilterField label="Filed To"><input type="date" value={filters.dateTo} onChange={(event) => update("dateTo")(event.target.value)} /></FilterField>
-        <FilterField label="Filed By">
+        {admin ? <FilingStaff {...{ staffRoles, filters, setFilters }} /> : <FilterField label="Filed By">
           <UserPicker roles={staffRoles} value={filters.filedBy} onChange={update("filedBy")} placeholder="Any staff member" />
           <Icon name="chevron-right" className={styles.selectIcon} />
-        </FilterField>
+        </FilterField>}
         <div className={styles.filterActions}>
           <button type="button" disabled={loading} onClick={onReset} className={`admin-button admin-button-secondary ${styles.action} ${styles.reset}`}><Icon name="refresh-cw" /> Reset Filters</button>
           <button type="submit" disabled={loading} aria-busy={loading} className={`admin-button admin-button-primary ${styles.action} ${styles.apply}`}>
@@ -100,12 +131,12 @@ function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onRe
   );
 }
 
-function SummaryCards({ summary, resolutionRate, secretary }) {
+function SummaryCards({ summary, closureRate }) {
   const metrics = [
     { label: "Total Cases", value: numberFormat.format(summary.total), icon: "clipboard-list", color: styles.blue },
     { label: "Active Cases", value: numberFormat.format(summary.active), icon: "info", color: styles.gold },
     { label: "Closed Cases", value: numberFormat.format(summary.closed), icon: "check-circle", color: styles.green },
-    { label: secretary ? "Case Closure Rate" : "Resolution Rate", value: `${resolutionRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
+    { label: "Case Closure Rate", value: `${closureRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
   ];
   return (
     <dl className={styles.metricGrid}>
@@ -197,6 +228,33 @@ function CasesByType({ data }) {
   );
 }
 
+function CasesByMonth({ data }) {
+  const rows = Object.entries(data || {}).map(([month, value]) => ({
+    name: monthFormat.format(new Date(`${month}-01T00:00:00Z`)), value,
+  }));
+  const axis = integerAxis(rows.map(({ value }) => value));
+  return (
+    <ChartCard title="Cases Filed per Month" description="Filing dates in Asia/Manila.">
+      {rows.length === 0 ? <p className={styles.empty}>No filing dates for this range.</p> : (
+        <div className={styles.typeChart}>
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+            <BarChart accessibilityLayer data={rows} margin={{ top: 12, right: 8, left: 0, bottom: 6 }}>
+              <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 3" />
+              <XAxis dataKey="name" tick={CATEGORY_TICK} minTickGap={12} tickLine={false} axisLine={AXIS_LINE} />
+              <YAxis allowDecimals={false} width={Math.max(34, numberFormat.format(axis.max).length * 8 + 10)}
+                tickFormatter={numberFormat.format} tick={AXIS_TICK} tickLine={false} axisLine={AXIS_LINE}
+                domain={[0, axis.max]} ticks={axis.ticks} interval={0} />
+              <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+              <Bar dataKey="value" name="Cases filed" fill={PRIMARY_BLUE} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="sr-only">{rows.map(({ name, value }) => `${name}: ${value}`).join(", ")}</p>
+        </div>
+      )}
+    </ChartCard>
+  );
+}
+
 function HorizontalBreakdown({ title, description, data, empty, palette, colors, barColor }) {
   const [dismissedHint, setDismissedHint] = useState(null);
   const rows = chartRows(data, (name, index) => colors?.[name] ?? palette?.[index % palette.length] ?? barColor)
@@ -242,14 +300,14 @@ function HorizontalBreakdown({ title, description, data, empty, palette, colors,
   );
 }
 
-function PrintHeading({ barangay, appliedFilters }) {
-  const { dateFrom, dateTo, type, status, search, filedBy } = appliedFilters;
+function PrintHeading({ barangay, appliedFilters, generatedAt }) {
+  const { dateFrom, dateTo, type, status, search, filedBy, filedByLabel } = appliedFilters;
   const details = [
     dateFrom || dateTo ? `${dateFrom || "…"} to ${dateTo || "…"}` : "All dates",
     type !== "All" && type,
     status !== "All" && status,
     search && `Search: ${search}`,
-    filedBy && "Filtered by filing staff",
+    filedBy && (filedByLabel ? `Filed by ${filedByLabel}` : "Filtered by filing staff"),
   ].filter(Boolean);
   return (
     <div className={styles.printHeading}>
@@ -258,14 +316,14 @@ function PrintHeading({ barangay, appliedFilters }) {
       {barangay.barangay_address && <p className="text-xs">{barangay.barangay_address}</p>}
       <h1 className="mt-3 font-display text-xl font-semibold">Case Report</h1>
       <p className="text-sm wrap-break-word">{details.join(" · ")}</p>
-      <p className="text-xs">Generated {new Date().toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Manila" })}</p>
+      <p className="text-xs">Generated {(generatedAt || new Date()).toLocaleString("en-PH", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Manila" })} (Asia/Manila)</p>
     </div>
   );
 }
 
-export function ReportCharts({ summary, secretary = false }) {
+export function ReportCharts({ summary, secretary = false, admin = false }) {
   return (
-    <div className={styles.chartRegion}>
+    <div className={styles.chartRegion} data-admin-report={admin}>
       <div className={styles.analyticsGrid}>
         <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={STATUS_COLORS} />
         <CasesByType data={summary.byType} />
@@ -273,34 +331,42 @@ export function ReportCharts({ summary, secretary = false }) {
           ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} />
           : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} />}
         <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
-        <HorizontalBreakdown title="Cases by Lupon Member" description={secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty="No Pangkat formations for this range." barColor={PRIMARY_BLUE} />
-        {summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />}
+        <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={PRIMARY_BLUE} />
+        {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />}
       </div>
     </div>
   );
 }
 
-export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, resolutionRate, error, loading, onApply, onReset, onExport, secretary = false }) {
+export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, closureRate, error, loading, onApply, onReset, onExport, onRetry, generatedAt, secretary = false, admin = false }) {
+  const ready = summary && (!admin || (!loading && !error));
+  const filtered = appliedFilters.dateFrom || appliedFilters.dateTo || appliedFilters.filedBy
+    || appliedFilters.search || appliedFilters.type !== "All" || appliedFilters.status !== "All";
   return (
-    <div className={styles.page}>
-      {summary && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} />}
+    <div className={styles.page} data-admin-report={admin}>
+      {ready && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} generatedAt={generatedAt} />}
       <div className={`${styles.pageHeading} print:hidden`}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Reports</h1>
           <p className="mt-1 text-sm text-foreground-muted">Case volume and outcomes across the barangay.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={onExport} disabled={!summary || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="download" /> Export CSV</button>
-          <button type="button" onClick={() => window.print()} disabled={!summary || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="printer" /> Print</button>
+          <button type="button" onClick={onExport} disabled={!ready || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="download" /> Export CSV</button>
+          <button type="button" onClick={() => window.print()} disabled={!ready || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="printer" /> Print</button>
         </div>
       </div>
-      <ReportFilters {...{ filters, setFilters, staffRoles, loading, onApply, onReset, secretary }} />
+      <ReportFilters {...{ filters, setFilters, staffRoles, loading, onApply, onReset, secretary, admin }} />
       {loading && <p role="status" className="text-sm text-foreground-muted print:hidden">Loading report…</p>}
-      {error && <p role="alert" className="text-sm text-danger print:hidden">{error}</p>}
-      {summary && (
+      {error && <div className="flex items-center gap-3 print:hidden"><p role="alert" className="text-sm text-danger">{error}</p>
+        {admin && onRetry && <button type="button" onClick={onRetry} className={`admin-button admin-button-secondary ${styles.action}`}>Retry</button>}
+      </div>}
+      {admin && ready && summary.total === 0 && <p role="status" className="text-sm text-foreground-muted">
+        {filtered ? "No cases match the applied filters." : "No cases have been filed yet."}
+      </p>}
+      {ready && (
         <>
-          <SummaryCards summary={summary} resolutionRate={resolutionRate} secretary={secretary} />
-          <ReportCharts summary={summary} secretary={secretary} />
+          <SummaryCards summary={summary} closureRate={closureRate} />
+          <ReportCharts summary={summary} secretary={secretary} admin={admin} />
         </>
       )}
     </div>

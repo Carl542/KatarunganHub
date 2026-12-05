@@ -2,6 +2,7 @@
   display: grid;
   gap: 16px;
   container-type: inline-size;
+  min-width: 0;
 }
 
 .pageHeading {
@@ -213,6 +214,17 @@
 .comparisonAxis > span > span:last-child { translate: -100% 0; }
 .printHeading { display: none; }
 
+.page[data-admin-report="true"] .metric {
+  min-height: 108px;
+  overflow-wrap: anywhere;
+}
+.chartRegion[data-admin-report="true"] .chart { min-height: 276px; }
+.chartRegion[data-admin-report="true"] .typeChart { block-size: 190px; flex: 0 0 auto; }
+.chartRegion[data-admin-report="true"] :is(.legend, .horizontalPlot) {
+  max-block-size: 190px;
+  overflow: auto;
+}
+
 @container (min-width: 370px) {
   .metricGrid, .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .searchField, .filterActions { grid-column: 1 / -1; }
@@ -243,6 +255,19 @@
   .filterGrid { grid-template-columns: minmax(170px, 1.5fr) minmax(100px, .9fr) minmax(110px, 1fr) repeat(2, minmax(128px, 1fr)) minmax(128px, 1.15fr) auto; }
   .filterActions { grid-column: auto; flex-wrap: nowrap; }
 }
+@container (min-width: 900px) {
+  .page[data-admin-report="true"] .filterGrid {
+    grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr));
+  }
+  .page[data-admin-report="true"] .filterActions { grid-column: 1 / -1; }
+}
+@container reports-charts (min-width: 840px) {
+  .chartRegion[data-admin-report="true"] .analyticsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+  }
+}
 @container (max-width: 225px) {
   .donutLayout { grid-template-columns: minmax(0, 1fr); }
   .donut { width: 110px; }
@@ -259,4 +284,7 @@
   .barHint { display: none; }
   .metric { padding: 8px; gap: 6px; }
   .page .card { box-shadow: none; }
+  .page[data-admin-report="true"] .metric { min-height: auto; }
+  .chartRegion[data-admin-report="true"] .chart { min-height: auto; }
+  .chartRegion[data-admin-report="true"] :is(.legend, .horizontalPlot) { max-block-size: none; overflow: visible; }
 }

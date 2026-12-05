@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import DonutChart, { CHART_COLORS } from "@/components/DonutChart";
@@ -12,6 +12,13 @@ import ReportOverview, { ReportCharts } from "./ReportOverview";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const DEFAULT_FILTERS = { dateFrom: "", dateTo: "", filedBy: "", search: "", status: "All", type: "All" };
+const manilaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" });
+
+function csvCell(cell) {
+  const value = String(cell ?? "");
+  const safe = /^[\s\uFEFF]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r\n]/u.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 function toChartData(obj) {
   return Object.entries(obj).map(([name, value]) => ({ name, value }));
@@ -26,7 +33,11 @@ export default function ReportsPage() {
   const [summary, setSummary] = useState(null);
   const [barangay, setBarangay] = useState({});
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [requestedFilters, setRequestedFilters] = useState(DEFAULT_FILTERS);
+  const [generatedAt, setGeneratedAt] = useState(null);
+  const [invalidRange, setInvalidRange] = useState(false);
+  const requestLifecycle = useRef({ id: 0 });
 
   useEffect(() => {
     apiFetch("/settings/public")
@@ -35,8 +46,17 @@ export default function ReportsPage() {
   }, []);
 
   async function load(selection = filters) {
+    const requestId = ++requestLifecycle.current.id;
+    if (isAdmin && selection.dateFrom && selection.dateTo && selection.dateFrom > selection.dateTo) {
+      setError("Filed To must be on or after Filed From.");
+      setInvalidRange(true);
+      setLoading(false);
+      return;
+    }
+    setInvalidRange(false);
     setLoading(true);
     setError("");
+    setRequestedFilters(selection);
     try {
       const params = new URLSearchParams();
       if (selection.dateFrom) params.set("dateFrom", selection.dateFrom);
@@ -46,12 +66,14 @@ export default function ReportsPage() {
       if (selection.status && selection.status !== "All") params.set("status", selection.status);
       if (selection.type && selection.type !== "All") params.set("type", selection.type);
       const data = await apiFetch(`/reports/summary?${params.toString()}`);
+      if (requestId !== requestLifecycle.current.id) return;
       setSummary(data);
       setAppliedFilters(selection);
+      setGeneratedAt(new Date());
     } catch (err) {
-      setError(err.message);
+      if (requestId === requestLifecycle.current.id) setError(err.message);
     } finally {
-      setLoading(false);
+      if (requestId === requestLifecycle.current.id) setLoading(false);
     }
   }
 
@@ -61,23 +83,40 @@ export default function ReportsPage() {
   }
 
   useEffect(() => {
-    load();
+    const lifecycle = requestLifecycle.current;
+    let active = true;
+    queueMicrotask(() => { if (active) load(DEFAULT_FILTERS); });
+    return () => {
+      active = false;
+      lifecycle.id++;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const resolutionRate = summary && summary.total > 0 ? Math.round((summary.closed / summary.total) * 100) : 0;
+  const closureRate = summary?.total ? Math.round((summary.closed / summary.total) * 100) : 0;
   const byTypeRows = summary ? toChartData(summary.byType) : [];
   const byLuponRows = summary ? toChartData(summary.byLupon || {}) : [];
   const byProponentRows = summary ? toChartData(summary.byProponent || {}) : [];
 
   function exportCsv() {
-    if (!summary) return;
+    if (!summary || (isAdmin && (loading || error))) return;
+    const includeProponents = !isAdmin && summary.byProponent;
     const rows = [
+      ...(isAdmin ? [
+        ["Generated (Asia/Manila)", manilaDate.format(generatedAt)],
+        ["Filed From", appliedFilters.dateFrom || "Any date"],
+        ["Filed To", appliedFilters.dateTo || "Any date"],
+        ["Case Type", appliedFilters.type],
+        ["Status Filter", appliedFilters.status],
+        ["Case Reference", appliedFilters.search || "Any reference"],
+        ["Filed By", appliedFilters.filedByLabel || "Any staff member"],
+        [],
+      ] : []),
       ["Metric", "Value"],
       ["Total Cases", summary.total],
       ["Active", summary.active],
       ["Closed", summary.closed],
-      [isSecretary ? "Case Closure Rate" : "Resolution Rate", `${resolutionRate}%`],
+      [isSecretary || isAdmin ? "Case Closure Rate" : "Resolution Rate", `${closureRate}%`],
       [],
       ["By Status"],
       ...Object.entries(summary.byStatus),
@@ -90,12 +129,13 @@ export default function ReportsPage() {
       [],
       ["By Priority"],
       ...Object.entries(summary.byPriority || {}),
-      ...(summary.byProponent ? [[], [isSecretary ? "By Complainant" : "By Proponent"], ...Object.entries(summary.byProponent)] : []),
+      ...(includeProponents ? [[], [isSecretary ? "By Complainant" : "By Proponent"], ...Object.entries(summary.byProponent)] : []),
       [],
       ["By Lupon Member"],
       ...Object.entries(summary.byLupon || {}),
+      ...(isAdmin ? [[], ["Cases Filed per Month (Asia/Manila)"], ...Object.entries(summary.byMonth || {})] : []),
     ];
-    const csv = rows.map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -105,7 +145,7 @@ export default function ReportsPage() {
     URL.revokeObjectURL(url);
   }
 
-  if (isSecretary) {
+  if (isSecretary || isAdmin) {
     return (
       <ReportOverview
         secretary={isSecretary}
@@ -115,10 +155,13 @@ export default function ReportsPage() {
         staffRoles={STAFF_ROLES}
         summary={summary}
         barangay={barangay}
-        resolutionRate={resolutionRate}
+        closureRate={closureRate}
+        admin={isAdmin}
+        generatedAt={generatedAt}
         error={error}
         loading={loading}
         onApply={() => load(filters)}
+        onRetry={invalidRange ? undefined : () => load(requestedFilters)}
         onReset={resetFilters}
         onExport={exportCsv}
       />
@@ -244,7 +287,7 @@ export default function ReportsPage() {
             <StatCard label="Total Cases" value={summary.total} icon="clipboard-list" color="primary" />
             <StatCard label="Active" value={summary.active} icon="info" color="warning" />
             <StatCard label="Closed" value={summary.closed} icon="check-circle" color="accent" />
-            <StatCard label="Resolution Rate" value={`${resolutionRate}%`} icon="shield" color="brass" />
+            <StatCard label="Resolution Rate" value={`${closureRate}%`} icon="shield" color="brass" />
           </div>
 
           {profile?.role === "admin" ? <ReportCharts summary={summary} /> : (

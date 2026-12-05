@@ -10,11 +10,11 @@ import PangkatTab from "./tabs/PangkatTab";
 import AttendanceTab from "./tabs/AttendanceTab";
 import DocumentsTab from "./tabs/DocumentsTab";
 import WorkflowTab from "./tabs/WorkflowTab";
+import SecretaryLuponOverview from "./tabs/SecretaryLuponOverview";
 import SecretaryLuponWorkflow from "./tabs/SecretaryLuponWorkflow";
 import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
-import { manilaDateTime } from "./caseDate";
 import styles from "./SecretaryCaseDetails.module.css";
 
 const TABS = ["Overview", "Workflow", "Schedules", "Pangkat", "Attendance", "Documents"];
@@ -81,11 +81,7 @@ export default function CaseDetailsPage({ params }) {
   const backHref = isCaseParty ? "/dashboard/my-cases"
     : secretary && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
   const backLabel = isCaseParty ? "Back to My Cases" : "Back to Cases";
-  const metadata = [
-    ["Reference", caseData.reference_number], ["Case type", caseData.type], ["Filed at (Asia/Manila)", manilaDateTime(caseData.filed_at)],
-    ["Category", caseData.category?.name], ["Current stage", caseData.workflow_stage],
-    ["Complainant", caseData.complainant?.full_name], ["Respondent", caseData.respondent?.full_name],
-  ];
+  const stage = caseData.secretaryWorkflow?.stage || caseData.workflow_stage;
 
   function tabKeys(event) {
     const steps = { ArrowLeft: -1, ArrowRight: 1 };
@@ -122,7 +118,7 @@ export default function CaseDetailsPage({ params }) {
               target="_blank"
               className={refined ? "admin-button admin-button-secondary" : "border border-slate-300 rounded-md px-3.5 py-2 flex items-center gap-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs"}
             >
-              <Icon name="file-text" className="w-4 h-4 text-slate-600" />
+              <Icon name="file-text" className={refined ? "size-4" : "w-4 h-4 text-slate-600"} />
               Print
             </Link>
           )}
@@ -148,7 +144,7 @@ export default function CaseDetailsPage({ params }) {
             aria-controls={refined ? "active-case-panel" : undefined}
             tabIndex={refined ? (tab === t ? 0 : -1) : undefined}
             onClick={() => setTab(t)}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-all ${
+            className={refined ? styles.caseTab : `px-4 py-2.5 text-sm font-semibold border-b-2 transition-all ${
               tab === t
                 ? "border-blue-600 text-blue-600 bg-blue-50/40 rounded-t-md"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
@@ -162,28 +158,25 @@ export default function CaseDetailsPage({ params }) {
       {historyWarning && <p role="alert" className="text-danger">{historyWarning}</p>}
       <div id={refined ? "active-case-panel" : undefined} role={refined ? "tabpanel" : undefined}
         aria-labelledby={refined ? `case-tab-${tab}` : undefined} className={refined ? styles.panel : undefined}>
-      {tab === "Overview" && (
-        <div className={refined ? `admin-panel ${styles.card} ${styles.stack}` : "bg-white rounded-lg border border-slate-200 p-6 max-w-3xl flex flex-col gap-5 shadow-xs"}>
-          {refined && <><h2 className="font-display text-lg font-semibold">Case Overview</h2>
-            <dl className={styles.metadataGrid}>{metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not recorded"}</dd></div>)}</dl>
-          </>}
+      {tab === "Overview" && (refined ? <SecretaryLuponOverview caseData={caseData} stage={stage} /> : (
+        <div className="bg-white rounded-lg border border-slate-200 p-6 max-w-3xl flex flex-col gap-5 shadow-xs">
           <div>
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-1.5">Narrative</h2>
-            <p className="text-slate-800 text-sm sm:text-base leading-relaxed font-normal bg-slate-50/60 border border-slate-200 rounded-md p-4" style={refined ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}>
-              {caseData.narrative || (refined ? "Not recorded" : "No narrative encoded.")}
+            <p className="text-slate-800 text-sm sm:text-base leading-relaxed font-normal bg-slate-50/60 border border-slate-200 rounded-md p-4">
+              {caseData.narrative || "No narrative encoded."}
             </p>
           </div>
           <div>
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-1.5">Relief Requested</h2>
-            <p className="text-slate-800 text-sm sm:text-base leading-relaxed font-normal bg-slate-50/60 border border-slate-200 rounded-md p-4" style={refined ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}>
-              {caseData.relief || (refined ? "Not recorded" : "No specific relief recorded.")}
+            <p className="text-slate-800 text-sm sm:text-base leading-relaxed font-normal bg-slate-50/60 border border-slate-200 rounded-md p-4">
+              {caseData.relief || "No specific relief recorded."}
             </p>
           </div>
         </div>
-      )}
+      ))}
 
       {tab === "Workflow" && hasWorkflow && (refined
-        ? <SecretaryLuponWorkflow caseData={caseData} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
+        ? <SecretaryLuponWorkflow caseData={caseData} stage={stage} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
       {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} refined={refined} />}
       {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} refined={refined} />}

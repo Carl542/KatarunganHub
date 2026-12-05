@@ -18,9 +18,8 @@ function stepState(step, stage, logs) {
   return LUPON_STAGES.indexOf(stage) > Math.max(...indexes) ? "Not recorded" : "Pending";
 }
 
-export default function SecretaryLuponWorkflow({ caseData, onUpdated }) {
+export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
   const workflow = caseData.secretaryWorkflow;
-  const stage = workflow?.stage || caseData.workflow_stage;
   const logs = [...(caseData.status_logs || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const entered = logs.find(({ previous_stage, next_stage }) => next_stage === stage && previous_stage !== next_stage);
   const intake = stage === LUPON_STAGES[0];

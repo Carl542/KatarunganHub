@@ -54,7 +54,7 @@ export default function SecretaryLuponWorkflow({ caseData, onUpdated }) {
   }
 
   return <div className={styles.stack}>
-    <section className={`admin-panel ${styles.card}`}>
+    <section className={`admin-panel ${styles.card} ${styles.stepper}`}>
       <h2 className="font-display text-lg font-semibold">Case Workflow</h2>
       <ol className={styles.steps}>
         {LUPON_DISPLAY_STEPS.map((step, index) => {

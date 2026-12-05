@@ -10,7 +10,9 @@ export async function logAudit({ actorId, action, module, complaintId }) {
       complaint_id: complaintId,
     });
     if (error) console.error("logAudit() insert failed:", error.code);
+    return !error;
   } catch (err) {
     console.error("logAudit() failed:", err.message);
+    return false;
   }
 }

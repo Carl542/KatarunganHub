@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
-import { notify } from "../lib/notify.js";
+import { processHearingReminders } from "../lib/hearingReminders.js";
 
 const router = Router();
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
@@ -19,49 +19,15 @@ router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   res.json(data);
 });
 
-// Admin-triggered (Settings page "Send Reminders Now" button) rather than an
-// external daily cron, so it needs no extra hosted infrastructure. Sends a
-// reminder SMS one day before each schedule and marks it sent so re-clicking
-// later the same day doesn't double-text anyone.
 router.post("/send-reminders", requireAuth, requireRole("admin"), async (req, res) => {
-  const supabase = getSupabaseClient();
-  const startOfTomorrow = new Date();
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-  startOfTomorrow.setHours(0, 0, 0, 0);
-  const startOfDayAfter = new Date(startOfTomorrow);
-  startOfDayAfter.setDate(startOfDayAfter.getDate() + 1);
-
-  const { data: schedules, error } = await supabase
-    .from("mediation_schedules")
-    .select(
-      "id, type, scheduled_at, venue, complaint_id, complaint:complaints(reference_number, complainant_id, respondent_id)"
-    )
-    .is("reminder_sent_at", null)
-    .eq("status", "Scheduled")
-    .gte("scheduled_at", startOfTomorrow.toISOString())
-    .lt("scheduled_at", startOfDayAfter.toISOString());
-
-  if (error) return res.status(500).json({ error: error.message });
-
-  for (const schedule of schedules) {
-    const when = new Date(schedule.scheduled_at).toLocaleString("en-PH", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    const message = `Reminder: You have a ${schedule.type} scheduled tomorrow, ${when} at ${schedule.venue} (case ${schedule.complaint?.reference_number}).`;
-
-    notify({ recipientId: schedule.complaint?.complainant_id, complaintId: schedule.complaint_id, message });
-    notify({ recipientId: schedule.complaint?.respondent_id, complaintId: schedule.complaint_id, message });
-
-    await supabase
-      .from("mediation_schedules")
-      .update({ reminder_sent_at: new Date().toISOString() })
-      .eq("id", schedule.id);
+  if (req.body?.confirmed !== true) return res.status(400).json({ error: "Confirm sending the hearing reminders." });
+  try {
+    const { processed, errors, unavailable } = await processHearingReminders();
+    if (unavailable) return res.status(503).json({ error: "No SMS gateway configured." });
+    return res.json({ processed, errors });
+  } catch {
+    return res.status(500).json({ error: "Could not process hearing reminders." });
   }
-
-  res.json({ remindersSent: schedules.length });
 });
 
 export default router;

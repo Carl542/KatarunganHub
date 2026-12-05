@@ -4,15 +4,14 @@ import request from "supertest";
 
 const mockSelect = vi.fn();
 const mockUpdate = vi.fn();
-const mockNotificationsInsert = vi.fn();
+const mockNotify = vi.fn();
+vi.mock("../lib/notify.js", () => ({ notify: (...args) => mockNotify(...args) }));
+vi.mock("../lib/settingsGateway.js", () => ({ configuredSmsProvider: () => "Textbee" }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (table) => {
       if (table === "mediation_schedules") return { select: mockSelect, update: mockUpdate };
-      if (table === "notifications") {
-        return { insert: mockNotificationsInsert };
-      }
       return {};
     },
   }),
@@ -27,6 +26,7 @@ const { default: allSchedulesRouter } = await import("./allSchedules.js");
 
 function buildTestApp(user) {
   const app = express();
+  app.use(express.json());
   app.use((req, res, next) => {
     req.user = user;
     next();
@@ -73,16 +73,29 @@ describe("POST /schedules/send-reminders", () => {
   beforeEach(() => {
     mockSelect.mockReset();
     mockUpdate.mockReset();
-    mockNotificationsInsert.mockReset();
-    mockNotificationsInsert.mockReturnValue({
-      select: () => ({ single: () => Promise.resolve({ data: { id: "notif-1" }, error: null }) }),
-    });
-    mockUpdate.mockReturnValue({ eq: () => Promise.resolve({ error: null }) });
+    mockNotify.mockReset();
+    let claimed = false;
+    const update = {
+      eq: () => update, is: () => update, select: () => update,
+      maybeSingle: async () => {
+        if (claimed) return { data: null };
+        claimed = true;
+        return { data: { id: "sched-1" } };
+      },
+    };
+    mockUpdate.mockReturnValue(update);
   });
 
   it("rejects non-admin roles", async () => {
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).post("/schedules/send-reminders");
     expect(res.status).toBe(403);
+  });
+
+  it("requires confirmation before reading schedules or sending", async () => {
+    const res = await request(buildTestApp({ id: "a1", role: "admin" })).post("/schedules/send-reminders");
+    expect(res.status).toBe(400);
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
   });
 
   it("sends a reminder for schedules happening tomorrow and marks them sent", async () => {
@@ -113,10 +126,12 @@ describe("POST /schedules/send-reminders", () => {
       }),
     });
 
-    const res = await request(buildTestApp({ id: "a1", role: "admin" })).post("/schedules/send-reminders");
-
-    expect(res.status).toBe(200);
-    expect(res.body.remindersSent).toBe(1);
+    const app = buildTestApp({ id: "a1", role: "admin" });
+    const send = () => request(app).post("/schedules/send-reminders").send({ confirmed: true });
+    const results = await Promise.all([send(), send()]);
+    expect(results.map(({ status }) => status)).toEqual([200, 200]);
+    expect(results.map(({ body }) => body.processed).sort()).toEqual([0, 1]);
+    expect(mockNotify).toHaveBeenCalledTimes(2);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ reminder_sent_at: expect.any(String) }));
   });
 });

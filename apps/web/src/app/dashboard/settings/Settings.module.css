@@ -1,24 +1,24 @@
-.page { display: grid; width: 100%; min-width: 0; gap: 20px; container-type: inline-size; }
-.layout, .secondaryColumn { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 20px; }
+.page { display: grid; width: 100%; min-width: 0; gap: 14px; container-type: inline-size; }
+.layout, .secondaryColumn { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
 .layout { align-items: start; }
-.page .card { min-width: 0; padding: 16px; border-radius: 12px; }
-.cardHeading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.page .card { min-width: 0; padding: 14px 16px; border-radius: 12px; }
+.cardHeading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .cardHeading > div { min-width: 0; }
-.profileTop { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; margin-bottom: 16px; }
+.profileTop { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; margin-bottom: 10px; }
 .seal {
   display: grid;
   justify-items: center;
   align-content: start;
-  gap: 8px;
-  width: min(100%, 140px);
-  padding: 10px;
+  gap: 4px;
+  width: min(100%, 114px);
+  padding: 8px;
   border: 1px solid var(--admin-line);
   border-radius: 8px;
   background: #fbfaf7;
   text-align: center;
 }
 .seal img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
-.fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px 12px; }
 .wide { grid-column: 1 / -1; }
 .field { display: grid; min-width: 0; gap: 4px; font-size: .8rem; font-weight: 650; }
 .control {
@@ -77,21 +77,24 @@ textarea.control { min-height: 62px; resize: vertical; }
   background: #f5f7fa;
 }
 .badge { padding: 2px 7px; border-radius: 6px; background: #ebe9e4; color: #5e5447; font-size: .72rem; font-weight: 650; }
-.reminders { display: flex; gap: 9px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--admin-line); }
-.advanced { margin-top: 12px; border-top: 1px solid var(--admin-line); }
+.gateway + .feedback { margin-top: 8px; }
+.reminders { display: flex; gap: 9px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--admin-line); }
+.advanced { margin-top: 8px; border-top: 1px solid var(--admin-line); }
 .advanced summary { padding: 10px 2px 2px; color: var(--color-primary); cursor: pointer; font-size: .8rem; font-weight: 650; }
 .advancedContent { display: grid; gap: 10px; margin-top: 12px; }
 .manual { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--admin-line); }
-.footer { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--admin-line); }
-.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.footer { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--admin-line); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.unsaved { margin-inline-end: auto; color: var(--color-warning); font-size: .8rem; }
+.loadState { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .feedback { padding: 8px 10px; border-radius: 8px; font-size: .8rem; }
 .success { background: #e2ece4; color: #31573c; }
 .error { background: #f8e0e3; color: #9b1730; }
 
 @container (min-width: 460px) {
   .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .profileTop { grid-template-columns: minmax(0, 130px) minmax(0, 1fr); }
+  .profileTop { grid-template-columns: minmax(0, 106px) minmax(0, 1fr); }
 }
-@container (min-width: 900px) {
-  .layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 }

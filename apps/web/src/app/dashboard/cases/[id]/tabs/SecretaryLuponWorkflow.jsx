@@ -30,10 +30,11 @@ export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   const nextStage = choices.find((choice) => choice.outcome === outcome)?.nextStage;
+  const canSubmit = Boolean(nextStage) && !saving;
 
   async function record(event) {
     event.preventDefault();
-    if (inFlight.current || !nextStage || !window.confirm(`Record “${outcome}” for this case?`)) return;
+    if (inFlight.current || !canSubmit || !window.confirm(`Record “${outcome}” for this case?`)) return;
     inFlight.current = true;
     setSaving(true);
     setError("");
@@ -52,9 +53,9 @@ export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
     }
   }
 
-  return <div className={styles.stack}>
+  return <div className={`${styles.stack} ${styles.workflow}`}>
     <section className={`admin-panel ${styles.card} ${styles.stepper}`}>
-      <h2 className="font-display text-lg font-semibold">Case Workflow</h2>
+      <h2 className={styles.workflowHeading}>Case Workflow</h2>
       <ol className={styles.steps}>
         {LUPON_DISPLAY_STEPS.map((step, index) => {
           const state = stepState(step, stage, logs);
@@ -66,40 +67,48 @@ export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
       </ol>
     </section>
 
-    <div className={styles.metadataGrid}>
-      <section className={`admin-panel ${styles.card}`}>
-        <h2 className="font-display text-lg font-semibold">Current Stage</h2>
-        <dl className={styles.fields}>
-          <div><dt>Stage</dt><dd>{stage || "Not recorded"}</dd></div>
-          <div><dt>Recorded at (Asia/Manila)</dt><dd>{manilaDateTime(entered?.created_at || (intake ? caseData.filed_at : null))}</dd></div>
-          <div><dt>Recorded by</dt><dd>{entered?.actor?.full_name || (intake ? caseData.creator?.full_name : null) || "Not recorded"}</dd></div>
-        </dl>
-      </section>
-      <section className={`admin-panel ${styles.card}`}>
-        <h2 className="font-display text-lg font-semibold">Record Workflow Transition</h2>
-        {choices.length ? <form onSubmit={record} className={styles.stack}>
+    <div className={styles.workflowColumns}>
+      <div className={styles.workflowContext}>
+        <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-stage-heading">
+          <h2 id="workflow-stage-heading" className={styles.workflowHeading}>Current Stage</h2>
+          <dl className={styles.workflowFields}>
+            <div><dt>Stage</dt><dd>{stage || "Not recorded"}</dd></div>
+            <div><dt>Recorded at (Asia/Manila)</dt><dd>{manilaDateTime(entered?.created_at || (intake ? caseData.filed_at : null))}</dd></div>
+            <div><dt>Recorded by</dt><dd>{entered?.actor?.full_name || (intake ? caseData.creator?.full_name : null) || "Not recorded"}</dd></div>
+          </dl>
+        </section>
+
+        <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-history-heading">
+          <h2 id="workflow-history-heading" className={styles.workflowHeading}>Transition History</h2>
+          {logs.length ? <ul className={styles.history}>
+            {logs.map((log, index) => <li key={`${log.created_at}-${index}`}>
+              <strong>{log.outcome || "Outcome not recorded"}</strong>
+              {log.next_stage && <p>{log.next_stage}</p>}
+              <p className={styles.workflowLabel}>{manilaDateTime(log.created_at)} ? {log.actor?.full_name || "Actor not recorded"}</p>
+              {log.notes && <p className={styles.narrative}>{log.notes}</p>}
+            </li>)}
+          </ul> : <p className={styles.workflowEmpty}>No transitions recorded.</p>}
+        </section>
+      </div>
+
+      <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-transition-heading">
+        <h2 id="workflow-transition-heading" className={styles.workflowHeading}>Record Workflow Transition</h2>
+        {choices.length ? <form onSubmit={record} className={styles.workflowForm}>
           <label>Outcome<select required value={outcome} disabled={saving} onChange={(event) => setOutcome(event.target.value)}>
             <option value="">Select outcome</option>
             {choices.map(({ outcome: label }) => <option key={label}>{label}</option>)}
           </select></label>
-          <div><strong>Next Stage</strong><p>{nextStage || "Select an outcome first."}</p></div>
-          <label>Transition notes<textarea maxLength={4000} rows={3} value={notes} disabled={saving} onChange={(event) => setNotes(event.target.value)} /></label>
+          <dl className={styles.nextStage}>
+            <dt>Next Stage</dt>
+            <dd aria-live="polite">{nextStage || "Select an outcome first."}</dd>
+          </dl>
+          <label>Transition Notes<textarea maxLength={4000} rows={3} value={notes} disabled={saving} onChange={(event) => setNotes(event.target.value)} /></label>
           {error && <p role="alert" className="text-danger">{error}</p>}
-          <button disabled={!nextStage || saving} className="admin-button admin-button-primary justify-self-start" type="submit">{saving ? "Recording…" : "Record Transition"}</button>
-        </form> : <p className="mt-2 text-foreground-muted">No transitions are available for this case.</p>}
+          <button disabled={!canSubmit} className={`admin-button admin-button-primary ${styles.recordTransition}`} type="submit">
+            {saving ? "Recording?" : "Record Transition"}
+          </button>
+        </form> : <p className={styles.workflowEmpty}>No transitions are available for this case.</p>}
       </section>
     </div>
-
-    <section className={`admin-panel ${styles.card}`}>
-      <h2 className="font-display text-lg font-semibold">Transition History</h2>
-      {logs.length ? <ul className={styles.history}>
-        {logs.map((log, index) => <li key={`${log.created_at}-${index}`}>
-          <strong>{log.outcome || "Outcome not recorded"}</strong>
-          {log.next_stage && <span> · {log.next_stage}</span>}
-          <p>{manilaDateTime(log.created_at)} · {log.actor?.full_name || "Actor not recorded"}</p>
-          {log.notes && <p className={styles.narrative}>{log.notes}</p>}
-        </li>)}
-      </ul> : <p className="mt-2 text-foreground-muted">No transitions recorded.</p>}
-    </section>
   </div>;
 }

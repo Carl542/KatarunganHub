@@ -174,17 +174,17 @@ function chartRows(data, colorFor) {
   return Object.entries(data || {}).map(([name, value], index) => ({ name, value, color: colorFor(name, index) }));
 }
 
-function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLORS, fullWidthLegend = false }) {
+function DonutBreakdown({ title, data, center, colors = {}, palette = CHART_COLORS, admin = false }) {
   const rows = chartRows(data, (name, index) => colors[name] || palette[index % palette.length]);
   const hasData = rows.some(({ value }) => value > 0);
   return (
     <ChartCard title={title}>
-      <div className={fullWidthLegend ? `${styles.donutLayout} ${styles.fullWidthLegend}` : styles.donutLayout}>
+      <div className={styles.donutLayout}>
         <div className={styles.donut}>
           {hasData ? (
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart accessibilityLayer>
-                <Pie data={rows} dataKey="value" nameKey="name" innerRadius="63%" outerRadius="96%" strokeWidth={0} isAnimationActive={false}>
+                <Pie data={rows} dataKey="value" nameKey="name" innerRadius={admin ? "73%" : "63%"} outerRadius="96%" strokeWidth={0} isAnimationActive={false}>
                   {rows.map(({ name, color }) => <Cell key={name} fill={color} />)}
                 </Pie>
                 <Tooltip {...tooltipStyle} />
@@ -260,7 +260,7 @@ function CasesByMonth({ data }) {
   return (
     <ChartCard title="Cases Filed per Month" description="Filing dates in Asia/Manila.">
       {rows.length === 0 ? <p className={styles.empty}>No filing dates for this range.</p> : (
-        <div>
+        <div className={styles.monthlyPlots}>
           {groups.map((group) => <div className={styles.typeChart} key={group[0].month}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart accessibilityLayer data={group} margin={{ top: 22, right: 8, left: 0, bottom: 2 }}>
@@ -354,12 +354,12 @@ export function ReportCharts({ summary, secretary = false, admin = false }) {
   return (
     <div className={styles.chartRegion} data-admin-report={admin}>
       <div className={styles.analyticsGrid}>
-        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={admin ? ADMIN_STATUS_COLORS : STATUS_COLORS} />
+        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={admin ? ADMIN_STATUS_COLORS : STATUS_COLORS} admin={admin} />
         <CasesByType data={summary.byType} />
         {secretary
           ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." palette={SECRETARY_CATEGORY_COLORS} colors={{ Uncategorized: PRIORITY_COLORS.Unset }} />
-          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} fullWidthLegend={admin} />}
-        <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />
+          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} admin={admin} />}
+        <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={admin} />
         <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Assignments recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={PRIMARY_BLUE} />
         {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by complainant name." : undefined} data={summary.byProponent} empty="No data for this range." barColor={COMPLAINANT_GOLD} />}
       </div>

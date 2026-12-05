@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
+import Icon from "@/components/Icon";
 import UserPicker from "@/components/UserPicker";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 
 import { manilaDateTime } from "../caseDate";
+import styles from "../SecretaryCaseDetails.module.css";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function SchedulesTab({ caseId, caseData, refined = false }) {
+export default function SchedulesTab({ caseId, caseData, stage, refined = false }) {
   const profile = useCurrentProfile();
   const types = refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
@@ -20,13 +22,15 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
   const [schedules, setSchedules] = useState([]);
   const [form, setForm] = useState({ type: types[0] || "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
 
   function load() {
     setLoading(true);
+    setLoadError("");
     apiFetch(`/complaints/${caseId}/schedules`)
       .then(setSchedules)
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
   }
 
@@ -57,15 +61,51 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
     }
   }
 
+  const labelClass = refined ? "text-sm font-medium text-foreground-muted" : "text-xs font-medium tracking-wide uppercase text-foreground-muted";
+  const historyTable = (
+    <table className="w-full text-sm" aria-label={refined ? "Schedule records" : undefined}>
+      <thead className="bg-primary-light text-left">
+        <tr>
+          <th scope="col" className="px-4 py-2">Type</th>
+          <th scope="col" className="px-4 py-2">Date &amp; {refined ? <>Time<small>Asia/Manila</small></> : "time"}</th>
+          <th scope="col" className="px-4 py-2">Venue</th>
+          <th scope="col" className="px-4 py-2">Facilitator</th>
+          <th scope="col" className="px-4 py-2">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {!schedules.length && <tr><td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>No schedules yet.</td></tr>}
+        {schedules.map((s) => <tr key={s.id} className="border-t">
+          <td className="px-4 py-2">{s.type}</td>
+          <td className="px-4 py-2">{refined ? manilaDateTime(s.scheduled_at) : new Date(s.scheduled_at).toLocaleString()}</td>
+          <td className="px-4 py-2">{s.venue}</td>
+          <td className="px-4 py-2">{s.facilitator?.full_name || (refined ? "Not recorded" : "?")}</td>
+          <td className="px-4 py-2">{refined ? <span data-case-record-status={s.status}>{s.status || "Not recorded"}</span> : s.status}</td>
+        </tr>)}
+      </tbody>
+    </table>
+  );
+
   return (
-    <div className="flex flex-col gap-4">
-      {refined && !canManage && <p role="status">Scheduling is unavailable at the current stage. Existing schedules remain visible.</p>}
+    <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
+      {refined && <header>
+        <h2 className={styles.overviewHeading}>Case Schedules</h2>
+        <p className="text-foreground-muted text-sm">Review scheduled proceedings and add hearings when the workflow allows.</p>
+      </header>}
+      {refined && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="schedule-restriction-heading">
+        <span aria-hidden="true"><Icon name="lock" /></span>
+        <div>
+          <h3 id="schedule-restriction-heading">Scheduling unavailable</h3>
+          <p>New schedules are restricted to eligible workflow stages. Existing schedules remain available below.</p>
+          <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
+        </div>
+      </aside>}
       {canManage && (
-      <form onSubmit={handleSubmit} className="bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3">
-        <h2 className="font-display text-lg font-semibold">Add Case Schedule</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <form onSubmit={handleSubmit} className={refined ? `admin-panel ${styles.card} ${styles.scheduleForm}` : "bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3"}>
+        {refined ? <h3 className={styles.workflowHeading}>Add Case Schedule</h3> : <h2 className="font-display text-lg font-semibold">Add Case Schedule</h2>}
+        <div className={refined ? styles.scheduleFields : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"}>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Type</span>
+            <span className={labelClass}>Type</span>
             <select
               value={form.type}
               onChange={(e) => setForm({ ...form, type: e.target.value })}
@@ -75,7 +115,7 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Date &amp; time{refined && " (Asia/Manila)"}</span>
+            <span className={labelClass}>Date &amp; time{refined && " (Asia/Manila)"}</span>
             <input
               type="datetime-local"
               required
@@ -85,7 +125,7 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Venue</span>
+            <span className={labelClass}>Venue</span>
             <input
               required={refined}
               value={form.venue}
@@ -94,7 +134,7 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Facilitator (optional)</span>
+            <span className={labelClass}>Facilitator (optional)</span>
             <UserPicker
               roles={refined ? (form.type === "Punong Barangay mediation" ? ["punong"] : ["punong", "secretary", "lupon"]) : STAFF_ROLES}
               value={form.facilitatorId}
@@ -103,48 +143,32 @@ export default function SchedulesTab({ caseId, caseData, refined = false }) {
             />
           </label>
         </div>
-        <button type="submit" disabled={saving} className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4">
+        <button type="submit" disabled={saving} className={refined ? "admin-button admin-button-primary justify-self-start" : "bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4"}>
           Add schedule
         </button>
       </form>
       )}
 
       {error && <p role="alert" className="text-danger text-sm">{error}</p>}
-      {loading ? (
-        <p className="text-foreground-muted">Loading…</p>
-      ) : (
-        <div className="bg-white/90 rounded-sm border border-border overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-primary-light text-left">
-              <tr>
-                <th className="px-4 py-2">Type</th>
-                <th className="px-4 py-2">Date &amp; time</th>
-                <th className="px-4 py-2">Venue</th>
-                <th className="px-4 py-2">Facilitator</th>
-                <th className="px-4 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedules.length === 0 && (
-                <tr>
-                  <td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>
-                    No schedules yet.
-                  </td>
-                </tr>
-              )}
-              {schedules.map((s) => (
-                <tr key={s.id} className="border-t">
-                  <td className="px-4 py-2">{s.type}</td>
-                  <td className="px-4 py-2">{refined ? manilaDateTime(s.scheduled_at) : new Date(s.scheduled_at).toLocaleString()}</td>
-                  <td className="px-4 py-2">{s.venue}</td>
-                  <td className="px-4 py-2">{s.facilitator?.full_name || "—"}</td>
-                  <td className="px-4 py-2">{refined ? <span data-case-record-status={s.status}>{s.status || "Not recorded"}</span> : s.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {refined ? <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="schedule-history-heading">
+        <header>
+          <h3 id="schedule-history-heading" className={styles.workflowHeading}>Schedule History</h3>
+          {!loading && !loadError && <span className={styles.scheduleCount}>{schedules.length} {schedules.length === 1 ? "record" : "records"}</span>}
+        </header>
+        {loading ? <p className={styles.scheduleMessage} role="status">Loading schedules?</p>
+          : loadError ? <div className={styles.scheduleMessage}>
+            <p className="text-danger" role="alert">Could not load schedules. {loadError}</p>
+            <button type="button" className="admin-button admin-button-secondary" onClick={load}>Retry</button>
+          </div>
+          : schedules.length ? historyTable : <div className={styles.scheduleEmpty}>
+            <span aria-hidden="true"><Icon name="calendar" /></span>
+            <div><h4>No schedules yet</h4><p>Recorded schedules for this case will appear here.</p></div>
+          </div>}
+      </section> : <>
+        {loadError && <p role="alert" className="text-danger text-sm">{loadError}</p>}
+        {loading ? <p className="text-foreground-muted">Loading?</p>
+          : <div className="bg-white/90 rounded-sm border border-border overflow-x-auto">{historyTable}</div>}
+      </>}
     </div>
   );
 }

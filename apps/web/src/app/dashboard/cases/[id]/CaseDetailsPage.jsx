@@ -178,7 +178,7 @@ export default function CaseDetailsPage({ params }) {
       {tab === "Workflow" && hasWorkflow && (refined
         ? <SecretaryLuponWorkflow caseData={caseData} stage={stage} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
-      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} refined={refined} />}
+      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
       {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} refined={refined} />}
       {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} refined={refined} />}
       {tab === "Documents" && <DocumentsTab caseId={id} refined={refined} />}

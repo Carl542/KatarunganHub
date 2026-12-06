@@ -19,7 +19,16 @@ router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
 
   if (error) return res.status(500).json({ error: error.message });
   const year = Number(manilaYear.format(new Date()));
-  res.json(data.map((record) => ({ ...record, membershipStatus: membershipStatus(record, year) })));
+  res.json(data.map((record) => {
+    const status = membershipStatus(record, year);
+    if (req.user.role !== "secretary") return { ...record, membershipStatus: status };
+    const { id, profile, position, term, contact, availability, skill, conflict_notes } = record;
+    return {
+      id, profile: profile ? { full_name: profile.full_name } : null,
+      position, term, contact, availability, skill, membershipStatus: status,
+      hasConflictInfo: Boolean(conflict_notes?.trim()),
+    };
+  }));
 });
 
 router.get("/eligible-officials", requireAuth, requireRole(...MANAGERS), async (req, res) => {

@@ -181,6 +181,22 @@ describe("lupon profiles routes", () => {
     ]);
   });
 
+  it("sends the Secretary the conflict indicator and keeps detailed notes for membership managers", async () => {
+    mockSelect.mockReturnValue({ order: async () => ({ data: [{
+      id: "lp1", profile_id: officialId, profile: { full_name: "Elena Cruz", role: "lupon", status: "Active" },
+      position: "Pangkat Chairperson", conflict_notes: "Local restricted note",
+    }] }) });
+    const secretary = await request(buildTestApp({ id: "s1", role: "secretary" })).get("/lupon-profiles");
+    expect(secretary.body[0]).toMatchObject({
+      id: "lp1", profile: { full_name: "Elena Cruz" }, position: "Pangkat Chairperson",
+      membershipStatus: "Active", hasConflictInfo: true,
+    });
+    expect(secretary.body[0]).not.toHaveProperty("conflict_notes");
+    expect(secretary.body[0]).not.toHaveProperty("profile_id");
+    const admin = await request(buildTestApp({ id: "a1", role: "admin" })).get("/lupon-profiles");
+    expect(admin.body[0]).toMatchObject({ conflict_notes: "Local restricted note", membershipStatus: "Active" });
+  });
+
   it("rejects non admin/punong from updating a profile", async () => {
     const res = await request(buildTestApp({ id: "s1", role: "secretary" }))
       .patch("/lupon-profiles/lp1")

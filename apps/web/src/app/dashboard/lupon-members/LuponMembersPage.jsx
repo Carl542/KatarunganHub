@@ -163,8 +163,11 @@ export default function LuponMembersPage() {
     onRetry: loadEligible,
   };
   const search = query.trim().toLowerCase();
-  const filtered = profiles.filter((record) => [record.profile?.full_name, record.position, "Lupon Member"]
-    .some((value) => value?.toLowerCase().includes(search)));
+  const filtered = profiles.filter((record) => {
+    const terms = [record.profile?.full_name, "Lupon Member"];
+    if (profile?.role !== "secretary") terms.push(record.position);
+    return terms.some((value) => value?.toLowerCase().includes(search));
+  });
 
   if (profile?.role === "secretary") {
     return (

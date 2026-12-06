@@ -60,7 +60,21 @@
 .profileFields dd { margin-top: 2px; }
 .conflict { grid-column: 1 / -1; padding: 10px 12px; border-radius: 8px; background: #f8f6f1; }
 .dialogFooter { display: flex; justify-content: flex-end; }
-@container (max-width: 760px) {
+.dialogHeading,.profileIdentity { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.dialogHeading { justify-content:space-between; }
+.dialogHeading button { min-height:36px; padding:6px; }
+.profileIdentity { margin-top:12px; padding:10px 12px; border:1px solid var(--color-border); border-radius:8px; background:#f8f6f1; }
+.profileAvatar { width:44px; height:44px; font-size:.95rem; }
+.profileIdentity .status { margin-inline-start:auto; }
+.profileName { margin-top:0; }
+.previousPosition { grid-column:1 / -1; border-top:1px solid var(--color-border); padding-top:8px; }
+@container (max-width:760px) {
+  .table :is(th,td) { padding-inline:5px; }
+  .person { gap:5px; }
+  .table .avatar { width:24px; height:24px; }
+  .actions .view { padding-inline:4px; }
+}
+@container (max-width:600px) {
   .search { flex: 1 1 100%; }
   .table, .table tbody { display: block; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -2,24 +2,37 @@ import { useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import styles from "./LuponDirectory.module.css";
 
-const columns = ["Official", "Position / Role", "Term", "Contact", "Availability", "Specialization", "Status", "Actions"];
+const columns = ["Full Name", "Membership Role", "Term", "Contact", "Availability", "Specialization", "Status", "Actions"];
 
-function officialFields(official) {
-  const position = official.position && official.position !== "Lupon Member"
-    ? `Lupon Member (previous entry: ${official.position})`
-    : "Lupon Member";
-  return [position, official.term, official.contact, official.availability, official.skill, official.membershipStatus || "Status unavailable"];
+function membershipFields(official) {
+  return [official.term, official.contact, official.availability, official.skill];
+}
+
+function MembershipStatus({ official }) {
+  const value = official.membershipStatus || "Status unavailable";
+  return <span className={`${styles.status} ${value === "Active" ? styles.active : ""}`}>{value}</span>;
 }
 
 export default function LuponDirectory({ officials, total, query, onQueryChange, loading, error, onRetry, initialsFor }) {
   const dialog = useRef(null);
   const viewButton = useRef(null);
+  const closeIcon = useRef(null);
+  const closeButton = useRef(null);
   const [selected, setSelected] = useState(null);
 
   function openProfile(official, button) {
     viewButton.current = button;
     setSelected(official);
     dialog.current.showModal();
+    closeIcon.current?.focus();
+  }
+
+  function keepFocus(event) {
+    if (event.key !== "Tab") return;
+    const edge = event.shiftKey ? closeIcon.current : closeButton.current;
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? closeButton.current : closeIcon.current)?.focus();
   }
 
   return (
@@ -36,37 +49,45 @@ export default function LuponDirectory({ officials, total, query, onQueryChange,
         </label>
       </div>
 
-      <section className={`admin-panel ${styles.panel}`} aria-labelledby="officials-directory" aria-busy={loading}>
+      <section className={`admin-panel ${styles.panel}`} aria-labelledby="lupon-directory-members" aria-busy={loading}>
         <div className={styles.heading}>
-          <h2 id="officials-directory" className="font-display text-xl font-semibold">Officials Directory</h2>
+          <h2 id="lupon-directory-members" className="font-display text-xl font-semibold">Lupon Members</h2>
           {!loading && !error && <p className="text-sm text-foreground-muted" role="status">
-            {officials.length === total ? total : `${officials.length} of ${total}`} {total === 1 ? "official" : "officials"}
+            {officials.length === total ? total : `${officials.length} of ${total}`} {total === 1 ? "member" : "members"}
           </p>}
         </div>
-        {loading ? <p className={styles.message} role="status">Loading officials…</p> : error ? (
+        {loading ? <p className={styles.message} role="status">Loading Lupon members…</p> : error ? (
           <div className={styles.message}>
             <p role="alert">Unable to load the directory.</p>
             <button type="button" onClick={onRetry} className="admin-button admin-button-secondary mt-2">Retry</button>
           </div>
         ) : officials.length === 0 ? (
-          <p className={styles.message}>{total === 0 ? "No Lupon officials have been registered." : "No officials match your search."}</p>
+          <p className={styles.message}>{total === 0 ? "No Lupon members have been registered." : "No Lupon members match your search."}</p>
         ) : (
-          <table className={styles.table} role="table" aria-labelledby="officials-directory">
+          <table className={styles.table} role="table" aria-labelledby="lupon-directory-members">
             <thead role="rowgroup"><tr role="row">{columns.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
             <tbody role="rowgroup">
               {officials.map((official) => {
-                const name = official.profile?.full_name || "Unassigned";
+                const name = official.profile?.full_name || "Unlinked account";
                 return (
                   <tr key={official.id} role="row">
                     <th scope="row" role="rowheader">
                       <span className={styles.person}><span className={styles.avatar} aria-hidden="true">{initialsFor(name)}</span>{name}</span>
                     </th>
-                    {officialFields(official).map((value, index) => (
-                      <td key={columns[index + 1]} role="cell">
-                        <span className={styles.mobileLabel} aria-hidden="true">{columns[index + 1]}</span>
-                        <span className={index === 0 && value ? styles.position : index === 5 ? `${styles.status} ${value === "Active" ? styles.active : ""}` : undefined}>{value || "—"}</span>
+                    <td role="cell">
+                      <span className={styles.mobileLabel} aria-hidden="true">Membership Role</span>
+                      <span className={styles.position}>Lupon Member</span>
+                    </td>
+                    {membershipFields(official).map((value, index) => (
+                      <td key={columns[index + 2]} role="cell">
+                        <span className={styles.mobileLabel} aria-hidden="true">{columns[index + 2]}</span>
+                        {value?.trim() || "Not recorded"}
                       </td>
                     ))}
+                    <td role="cell">
+                      <span className={styles.mobileLabel} aria-hidden="true">Status</span>
+                      <MembershipStatus official={official} />
+                    </td>
                     <td role="cell" className={styles.actions}>
                       <button type="button" className={`admin-button admin-button-secondary ${styles.view}`}
                         aria-label={`View profile for ${name}`} aria-haspopup="dialog"
@@ -81,26 +102,43 @@ export default function LuponDirectory({ officials, total, query, onQueryChange,
           </table>
         )}
       </section>
-      <dialog ref={dialog} className={styles.profileDialog} aria-labelledby="official-profile-title"
-        onClose={() => { setSelected(null); viewButton.current?.focus(); }}>
-        <header>
-          <h2 id="official-profile-title" className="font-display text-xl font-semibold">Official Profile</h2>
-          {selected && <p className={styles.profileName}>{selected.profile?.full_name || "Unassigned"}</p>}
+      <dialog ref={dialog} className={styles.profileDialog} aria-labelledby="lupon-member-profile-title"
+        onKeyDown={keepFocus} onClose={() => { setSelected(null); viewButton.current?.focus(); }}>
+        <header className={styles.dialogHeading}>
+          <h2 id="lupon-member-profile-title" className="font-display text-xl font-semibold">Lupon Member Profile</h2>
+          <button type="button" ref={closeIcon} className="admin-button admin-button-secondary"
+            aria-label="Close profile" onClick={() => dialog.current.close()}>
+            <Icon name="close" aria-hidden="true" />
+          </button>
         </header>
-        {selected && <dl className={styles.profileFields}>
-          {officialFields(selected).map((value, index) => (
-            <div key={columns[index + 1]}>
-              <dt>{columns[index + 1]}</dt>
-              <dd>{value || "—"}</dd>
+        {selected && <>
+          <div className={styles.profileIdentity}>
+            <span className={`${styles.avatar} ${styles.profileAvatar}`} aria-hidden="true">{initialsFor(selected.profile?.full_name || "") || "?"}</span>
+            <div>
+              <p className={styles.profileName}>{selected.profile?.full_name || "Unlinked account"}</p>
+              <p className="text-sm text-foreground-muted">Lupon Member</p>
             </div>
-          ))}
-          <div className={styles.conflict}>
-            <dt>Conflict of interest</dt>
-            <dd>{selected.conflict_notes?.trim() ? "Conflict-of-interest information is on file." : "No conflict-of-interest information is recorded."}</dd>
+            <MembershipStatus official={selected} />
           </div>
-        </dl>}
+          <dl className={styles.profileFields}>
+            {membershipFields(selected).map((value, index) => (
+              <div key={columns[index + 2]}>
+                <dt>{columns[index + 2]}</dt>
+                <dd>{value?.trim() || "Not recorded"}</dd>
+              </div>
+            ))}
+            {selected.position?.trim() && selected.position.trim() !== "Lupon Member" && <div className={styles.previousPosition}>
+              <dt>Previous Position</dt>
+              <dd>{selected.position}</dd>
+            </div>}
+            <div className={styles.conflict}>
+              <dt>Conflict of interest</dt>
+              <dd>{selected.hasConflictInfo ? "Conflict-of-interest information is on file." : "No conflict-of-interest information is recorded."}</dd>
+            </div>
+          </dl>
+        </>}
         <form method="dialog" className={styles.dialogFooter}>
-          <button type="submit" className="admin-button admin-button-secondary">Close</button>
+          <button type="submit" ref={closeButton} className="admin-button admin-button-secondary">Close</button>
         </form>
       </dialog>
     </div>

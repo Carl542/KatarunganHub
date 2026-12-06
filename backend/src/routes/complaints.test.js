@@ -4,6 +4,8 @@ import request from "supertest";
 
 const mockSelectCount = vi.fn();
 const mockInsert = vi.fn();
+const mockParties = vi.fn();
+const residentId = "00000000-0000-4000-8000-000000000003";
 const mockUpdate = vi.fn();
 const mockLogInsert = vi.fn();
 const mockSchedulesSelect = vi.fn();
@@ -31,6 +33,7 @@ vi.mock("@supabase/supabase-js", () => ({
           update: mockUpdate,
         };
       }
+      if (table === "profiles") return { select: mockParties };
       if (table === "case_status_logs") {
         return { insert: mockLogInsert };
       }
@@ -196,12 +199,13 @@ describe("POST /complaints", () => {
   beforeEach(() => {
     mockSelectCount.mockReset();
     mockInsert.mockReset();
+    mockParties.mockReturnValue(chainable([{ id: residentId, role: "complainant" }]));
   });
 
   it("rejects non-secretary roles", async () => {
     const res = await request(buildTestApp({ id: "u1", role: "complainant" }))
       .post("/complaints")
-      .send({ title: "Neighbor dispute", complainantId: "u1", type: "Lupon" });
+      .send({ title: "Neighbor dispute", complainantId: residentId, narrative: "A complete fixture complaint narrative.", type: "Lupon" });
     expect(res.status).toBe(403);
   });
 
@@ -219,10 +223,25 @@ describe("POST /complaints", () => {
 
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .post("/complaints")
-      .send({ title: "Neighbor dispute", complainantId: "u1", type: "Lupon" });
+      .send({ title: "Neighbor dispute", complainantId: residentId, narrative: "A complete fixture complaint narrative.", type: "Lupon" });
 
     expect(res.status).toBe(201);
     expect(res.body.reference_number).toBe("REF-2026-000042");
+  });
+
+  it("retries a unique reference collision without issuing duplicate side effects", async () => {
+    mockSelectCount.mockResolvedValue({ count: 41, error: null });
+    mockInsert.mockImplementationOnce(() => ({
+      select: () => ({ single: async () => ({ error: { code: "23505" } }) }),
+    })).mockImplementationOnce((row) => ({
+      select: () => ({ single: async () => ({ data: { ...row, id: "case-2" }, error: null }) }),
+    }));
+    const response = await request(buildTestApp({ id: "sec-1", role: "secretary" })).post("/complaints")
+      .send({ title: "Fixture collision", complainantId: residentId, type: "Non-Lupon", narrative: "A complete fixture complaint narrative." });
+    expect(response.status).toBe(201);
+    expect(response.body.reference_number).toMatch(/-000043$/);
+    expect(response.body.workflow_stage).toBe("Received");
+    expect(mockInsert).toHaveBeenCalledTimes(2);
   });
 
   it("sends null instead of empty string for an omitted respondentId", async () => {
@@ -235,7 +254,7 @@ describe("POST /complaints", () => {
 
     await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .post("/complaints")
-      .send({ title: "Neighbor dispute", complainantId: "u1", respondentId: "", type: "Lupon" });
+      .send({ title: "Neighbor dispute", complainantId: residentId, narrative: "A complete fixture complaint narrative.", respondentId: "", type: "Lupon" });
 
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({ respondent_id: null })
@@ -252,7 +271,7 @@ describe("POST /complaints", () => {
 
     await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .post("/complaints")
-      .send({ title: "Neighbor dispute", complainantId: "u1", type: "Lupon", categoryId: 2, priorityId: 3 });
+      .send({ title: "Neighbor dispute", complainantId: residentId, narrative: "A complete fixture complaint narrative.", type: "Lupon", categoryId: 2, priorityId: 3 });
 
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({ category_id: 2, priority_id: 3 })

@@ -8,7 +8,8 @@
   gap: 8px;
   margin-bottom: 10px;
   font-family: var(--font-display), Georgia, serif;
-  font-size: 1.05rem;
+  font-size: 1.25rem;
+  color: var(--color-sidebar);
   font-weight: 650;
 }
 .sectionIcon {
@@ -21,7 +22,7 @@
   color: white;
 }
 .caseFields, .incidentFields, .parties { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 12px; }
-.parties { gap: 14px; }
+.parties { gap: 14px; align-items: start; }
 .field { display: grid; align-content: start; gap: 4px; min-width: 0; font-size: .8rem; font-weight: 650; }
 .wide { grid-column: 1 / -1; }
 .control {
@@ -33,16 +34,16 @@
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: white;
-  color: var(--foreground);
-  font-size: .84rem;
+  color: var(--color-foreground);
+  font-size: .9375rem;
   font-weight: 400;
 }
 .control:disabled { opacity: .65; cursor: not-allowed; }
-.control:focus-visible, .relief summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.control:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 textarea.control { min-height: 100px; resize: vertical; }
-.relief { margin-top: 10px; border-top: 1px solid var(--admin-line); padding-top: 8px; }
-.relief summary { cursor: pointer; color: var(--color-primary); font-size: .8rem; font-weight: 650; }
-.relief label { margin-top: 8px; }
+.relief { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: #f7f4ec; }
+.relief label > span { color: var(--color-sidebar); font-size: .9rem; }
+.helper { margin-top: 8px; color: var(--color-foreground-muted); font-size: .875rem; }
 .relief textarea { min-height: 64px; }
 .footer { display: grid; gap: 8px; }
 .footerRow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }

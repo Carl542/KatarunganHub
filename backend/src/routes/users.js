@@ -73,6 +73,9 @@ router.post("/", requireAuth, requireRole("admin", "secretary"), async (req, res
     password: tempPassword,
     email_confirm: true,
   });
+  if (authError && req.user.role === "secretary" && ["email_exists", "user_already_exists"].includes(authError.code)) {
+    return res.status(409).json({ error: "An account already uses that email. Select the existing resident if it belongs to this party." });
+  }
   if (authError) return res.status(400).json({ error: authError.message });
 
   const { data: profile, error: profileError } = await supabase

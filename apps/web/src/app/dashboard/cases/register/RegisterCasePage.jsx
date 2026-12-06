@@ -9,6 +9,11 @@ import styles from "./RegisterCase.module.css";
 
 const FORM_ID = "official-case-registration";
 const CASES_URL = "/dashboard/cases";
+const CLASSIFICATION_HELP = {
+  Lupon: "Starts at Official complaint encoded. Jurisdiction review follows in the Lupon workflow.",
+  "Non-Lupon": "Starts at Received for office assignment, action, or referral.",
+  "Pending classification": "Saved without a workflow stage. Classification is required before recording workflow transitions.",
+};
 
 function Card({ id, icon, title, children }) {
   return (
@@ -43,6 +48,7 @@ export default function RegisterCasePage() {
   const [incidentDate, setIncidentDate] = useState("");
   const [incidentPlace, setIncidentPlace] = useState("");
   const [referenceData, setReferenceData] = useState({ categories: [], priorities: [] });
+  const [referenceLoading, setReferenceLoading] = useState(true);
   const [referenceError, setReferenceError] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -52,9 +58,14 @@ export default function RegisterCasePage() {
   const submitting = useRef(false);
   const creatingResident = creatingComplainant || creatingRespondent;
 
-  useEffect(() => {
-    apiFetch("/reference-data").then(setReferenceData).catch(() => setReferenceError(true));
-  }, []);
+  function loadReferenceData() {
+    setReferenceLoading(true);
+    setReferenceError(false);
+    apiFetch("/reference-data").then(setReferenceData).catch(() => setReferenceError(true))
+      .finally(() => setReferenceLoading(false));
+  }
+
+  useEffect(loadReferenceData, []);
 
   function update(field, value) {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -66,6 +77,14 @@ export default function RegisterCasePage() {
     setError("");
     if (!form.complainantId) {
       setError("Select an existing complainant or register their account before saving the case.");
+      return;
+    }
+    if (form.respondentId && form.respondentId === form.complainantId) {
+      setError("Choose different residents for the complainant and respondent.");
+      return;
+    }
+    if (!form.title.trim() || form.narrative.trim().length < 20) {
+      setError("Enter a case title and a narrative of at least 20 characters.");
       return;
     }
     submitting.current = true;
@@ -111,42 +130,47 @@ export default function RegisterCasePage() {
         </section>
       ) : (
         <>
-          <Card id="case-information" icon="file-text" title="1. Case Information">
+          <Card id="case-information" icon="file-text" title="Case Information">
             <div className={styles.caseFields}>
               <Field label="Case Title" required wide>
                 <input form={FORM_ID} className={styles.control} disabled={loading} required placeholder="Enter a clear, concise case title" value={form.title} onChange={(event) => update("title", event.target.value)} />
               </Field>
-              <Field label="Case Type">
-                <select form={FORM_ID} className={styles.control} disabled={loading} value={form.type} onChange={(event) => update("type", event.target.value)}>
-                  <option>Lupon</option><option>Non-Lupon</option><option>Pending classification</option>
+              <Field label="Case Type" required>
+                <select form={FORM_ID} className={styles.control} disabled={loading} required aria-describedby="case-type-guide" value={form.type} onChange={(event) => update("type", event.target.value)}>
+                  {Object.keys(CLASSIFICATION_HELP).map((type) => <option key={type}>{type}</option>)}
                 </select>
               </Field>
               <Field label="Category">
-                <select form={FORM_ID} className={styles.control} disabled={loading} value={form.categoryId} onChange={(event) => update("categoryId", event.target.value)}>
+                <select form={FORM_ID} className={styles.control} disabled={loading || referenceLoading || referenceError} value={form.categoryId} onChange={(event) => update("categoryId", event.target.value)}>
                   <option value="">Uncategorized</option>
                   {referenceData.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </Field>
               <Field label="Priority">
-                <select form={FORM_ID} className={styles.control} disabled={loading} value={form.priorityId} onChange={(event) => update("priorityId", event.target.value)}>
+                <select form={FORM_ID} className={styles.control} disabled={loading || referenceLoading || referenceError} value={form.priorityId} onChange={(event) => update("priorityId", event.target.value)}>
                   <option value="">Unset</option>
                   {referenceData.priorities.map((priority) => <option key={priority.id} value={priority.id}>{priority.name}</option>)}
                 </select>
               </Field>
             </div>
-            {referenceError && <p role="status" className="mt-3 text-sm text-warning">Category and priority options couldn’t be loaded. The default choices are still available.</p>}
+            <p id="case-type-guide" className={styles.helper} aria-live="polite">{CLASSIFICATION_HELP[form.type]}</p>
+            {referenceLoading && <p role="status" className={styles.helper}>Loading categories and priorities...</p>}
+            {referenceError && <div className={styles.helper}>
+              <p role="status">Category and priority options could not be loaded. You can leave both unset.</p>
+              <button type="button" className="admin-button admin-button-secondary mt-2" onClick={loadReferenceData}>Retry options</button>
+            </div>}
           </Card>
 
           <div className={styles.parties}>
-            <Card id="complainant" icon="users" title="2. Complainant">
+            <Card id="complainant" icon="users" title="Complainant">
               <ResidentPicker required role="complainant" formId={FORM_ID} value={form.complainantId} disabled={loading} onChange={(value) => update("complainantId", value)} onBusyChange={setCreatingComplainant} />
             </Card>
-            <Card id="respondent" icon="users" title="3. Respondent">
+            <Card id="respondent" icon="users" title="Respondent">
               <ResidentPicker role="respondent" formId={FORM_ID} value={form.respondentId} disabled={loading} onChange={(value) => update("respondentId", value)} onBusyChange={setCreatingRespondent} />
             </Card>
           </div>
 
-          <Card id="incident-details" icon="clipboard-list" title="4. Incident Details">
+          <Card id="incident-details" icon="clipboard-list" title="Incident Details">
             <div className={styles.incidentFields}>
               <Field label="Narrative of Complaint" required>
                 <textarea form={FORM_ID} className={styles.control} rows={5} disabled={loading} required minLength={20} placeholder="Describe the incident and its relevant details." value={form.narrative} onChange={(event) => update("narrative", event.target.value)} />
@@ -161,12 +185,13 @@ export default function RegisterCasePage() {
                 <p className="text-xs text-foreground-muted">Date and place are saved with the case narrative.</p>
               </div>
             </div>
-            <details className={styles.relief}>
-              <summary>Relief Requested (optional)</summary>
-              <Field label="Describe the relief requested">
-                <textarea form={FORM_ID} className={styles.control} rows={2} disabled={loading} value={form.relief} onChange={(event) => update("relief", event.target.value)} />
+            <div className={styles.relief}>
+              <Field label="Relief Requested (optional)">
+                <textarea form={FORM_ID} className={styles.control} rows={2} disabled={loading}
+                  placeholder="Describe the outcome or remedy the complainant is requesting." value={form.relief}
+                  onChange={(event) => update("relief", event.target.value)} />
               </Field>
-            </details>
+            </div>
           </Card>
 
           <form id={FORM_ID} onSubmit={handleSubmit} className={styles.footer} aria-busy={loading}>
@@ -174,7 +199,9 @@ export default function RegisterCasePage() {
             <div className={styles.footerRow}>
               <Note>Fields marked with <span className="font-semibold text-danger">*</span> are required.</Note>
               <div className={styles.actions}>
-                <Link href={CASES_URL} className={`admin-button admin-button-secondary ${styles.button}`}>Cancel</Link>
+                <Link href={CASES_URL} aria-disabled={loading || creatingResident || undefined}
+                  onClick={(event) => { if (loading || creatingResident) event.preventDefault(); }}
+                  className={`admin-button admin-button-secondary ${styles.button}`}>Cancel</Link>
                 <button type="submit" disabled={loading || creatingResident} className={`admin-button admin-button-primary ${styles.button} ${styles.primary}`}>
                   <Icon name={loading ? "refresh-cw" : "send"} className={loading ? "motion-safe:animate-spin" : undefined} />
                   {loading ? "Registering…" : "Register Case"}

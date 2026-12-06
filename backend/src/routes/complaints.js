@@ -6,7 +6,7 @@ import * as luponWorkflow from "../lib/workflowDefinitions.js";
 import * as nonLuponWorkflow from "../lib/nonLuponDefinitions.js";
 import { notify } from "../lib/notify.js";
 import { logAudit } from "../lib/auditLog.js";
-import { luponScheduleTypes, luponTransitionIssue } from "../lib/luponCaseRules.js";
+import { luponScheduleTypes, luponTransitionIssue, UUID } from "../lib/luponCaseRules.js";
 
 function workflowModuleFor(type) {
   return type === "Non-Lupon" ? nonLuponWorkflow : luponWorkflow;
@@ -87,32 +87,75 @@ router.post("/track", async (req, res) => {
   });
 });
 
+const CASE_INITIAL_STAGES = {
+  Lupon: luponWorkflow.STAGES[0],
+  "Non-Lupon": nonLuponWorkflow.STAGES[0],
+  "Pending classification": null,
+};
+
 router.post("/", requireAuth, requireRole("secretary"), async (req, res) => {
   const supabase = getSupabaseClient();
-  const { title, complainantId, respondentId, type, narrative, relief, categoryId, priorityId } = req.body;
+  const { title, complainantId, respondentId, type, narrative, relief, categoryId, priorityId } = req.body ?? {};
+  if (typeof type !== "string" || !Object.hasOwn(CASE_INITIAL_STAGES, type)
+    || typeof title !== "string" || !title.trim() || typeof narrative !== "string" || narrative.trim().length < 20
+    || (relief != null && typeof relief !== "string")) {
+    return res.status(400).json({ error: "Enter a case title, a supported case type, and a narrative of at least 20 characters." });
+  }
+  const respondent = respondentId === "" || respondentId == null ? null : respondentId;
+  if (typeof complainantId !== "string" || !UUID.test(complainantId)
+    || (respondent !== null && (typeof respondent !== "string" || !UUID.test(respondent) || respondent.toLowerCase() === complainantId.toLowerCase()))) {
+    return res.status(400).json({ error: "Select a complainant and, if provided, a different respondent." });
+  }
+  const positiveId = (value) => value == null || value === "" ||
+    ((typeof value === "number" || (typeof value === "string" && /^[0-9]+$/.test(value)))
+      && Number.isSafeInteger(Number(value)) && Number(value) > 0 && Number(value) <= 2147483647);
+  if (!positiveId(categoryId) || !positiveId(priorityId)) {
+    return res.status(400).json({ error: "Select a valid category and priority, or leave them unset." });
+  }
 
-  const { count } = await supabase.from("complaints").select("*", { count: "exact", head: true });
-  const referenceNumber = generateReferenceNumber((count || 0) + 1);
+  const complainant = complainantId.toLowerCase();
+  const respondentKey = respondent?.toLowerCase() || null;
+  const { data: parties, error: partyError } = await supabase.from("profiles").select("id,role")
+    .in("id", [complainant, respondentKey].filter(Boolean));
+  if (partyError) return res.status(500).json({ error: "Could not verify the case parties. Please retry." });
+  if (!parties?.some(({ id, role }) => id === complainant && role === "complainant")
+    || (respondentKey && !parties?.some(({ id, role }) => id === respondentKey && role === "respondent"))) {
+    return res.status(400).json({ error: "Select registered resident accounts matching each party's role." });
+  }
 
-  const { data, error } = await supabase
-    .from("complaints")
-    .insert({
-      title,
-      complainant_id: complainantId || null,
-      respondent_id: respondentId || null,
-      type,
-      narrative,
-      relief,
-      category_id: categoryId || null,
-      priority_id: priorityId || null,
-      reference_number: referenceNumber,
-      status: "New",
-      created_by: req.user.id,
-    })
-    .select()
-    .single();
-
-  if (error) return res.status(500).json({ error: error.message });
+  const { count, error: countError } = await supabase.from("complaints").select("*", { count: "exact", head: true });
+  if (countError || !Number.isInteger(count)) return res.status(500).json({ error: "Could not allocate a case reference. Please retry." });
+  const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", year: "numeric" }).format(new Date());
+  let data;
+  for (let offset = 1; offset <= 8; offset++) {
+    const insert = await supabase.from("complaints")
+      .insert({
+        title: title.trim(),
+        complainant_id: complainant,
+        respondent_id: respondentKey,
+        type,
+        workflow_stage: CASE_INITIAL_STAGES[type],
+        narrative: narrative.trim(),
+        relief: relief?.trim() || null,
+        category_id: Number(categoryId) || null,
+        priority_id: Number(priorityId) || null,
+        reference_number: generateReferenceNumber(count + offset, year),
+        status: "New",
+        created_by: req.user.id,
+      })
+      .select().single();
+    if (!insert.error) {
+      data = insert.data;
+      break;
+    }
+    if (insert.error.code === "23503") {
+      return res.status(400).json({ error: "A selected party, category, or priority is no longer available." });
+    }
+    if (insert.error.code !== "23505") {
+      return res.status(500).json({ error: "Could not register the case. Please retry." });
+    }
+  }
+  if (!data) return res.status(409).json({ error: "Could not allocate a unique case reference. Please retry." });
   res.status(201).json(data);
 
   notify({
@@ -240,6 +283,9 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
 
   if (fetchError || !existing) return res.status(404).json({ error: "Case not found" });
 
+  if (existing.type === "Pending classification") {
+    return res.status(409).json({ error: "Classify the case before recording workflow transitions." });
+  }
   const workflow = workflowModuleFor(existing.type);
   const classified = ["Lupon", "Non-Lupon"].includes(existing.type);
   const currentStage = existing.type === "Non-Lupon" ? nonLuponWorkflow.resolveStage(existing) : existing.workflow_stage || workflow.STAGES[0];

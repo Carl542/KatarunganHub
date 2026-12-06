@@ -1,9 +1,8 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import Icon from "./Icon";
-import UserPicker from "./UserPicker";
 import styles from "./ResidentPicker.module.css";
 
 const VALID_ID_TYPES = ["Voter's ID", "Barangay ID", "National ID (PhilSys)", "Driver's License", "Passport", "UMID", "Postal ID", "Senior Citizen ID", "PWD ID", "Other"];
@@ -19,6 +18,9 @@ function Field({ label, required, wide, children }) {
 
 export default function ResidentPicker({ role, value, onChange, required, formId, disabled, onBusyChange }) {
   const id = useId();
+  const [residents, setResidents] = useState([]);
+  const [loadingResidents, setLoadingResidents] = useState(true);
+  const [lookupError, setLookupError] = useState(false);
   const [mode, setMode] = useState("existing");
   const [form, setForm] = useState({ fullName: "", email: "", phoneNumber: "", address: "", idType: "", idNumber: "" });
   const [creating, setCreating] = useState(false);
@@ -27,6 +29,18 @@ export default function ResidentPicker({ role, value, onChange, required, formId
   const createInFlight = useRef(false);
   const party = role === "respondent" ? "Respondent" : "Complainant";
   const locked = disabled || creating;
+
+  function loadResidents() {
+    setLoadingResidents(true);
+    setLookupError(false);
+    apiFetch("/users/lookup").then((accounts) => setResidents(accounts.filter((account) => account.role === role)))
+      .catch(() => setLookupError(true)).finally(() => setLoadingResidents(false));
+  }
+
+  useEffect(() => {
+    if (mode === "existing") loadResidents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, role]);
 
   function switchMode(next) {
     if (next === mode || createInFlight.current) return;
@@ -61,7 +75,7 @@ export default function ResidentPicker({ role, value, onChange, required, formId
         }),
       });
       onChange(created.id);
-      setCredentials({ email: created.email, tempPassword: created.tempPassword });
+      setCredentials({ name: created.full_name || form.fullName.trim(), email: created.email, tempPassword: created.tempPassword });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -88,9 +102,18 @@ export default function ResidentPicker({ role, value, onChange, required, formId
         {mode === "existing" && (
           <>
             <Field label={`Select ${role}`} required={required}>
-              <UserPicker form={formId} disabled={locked} required={required} roles={[role]} value={value} onChange={onChange} placeholder="Select a registered resident" />
+              <select form={formId} disabled={locked || loadingResidents || lookupError} required={required}
+                value={value} onChange={(event) => onChange(event.target.value)}>
+                <option value="">{loadingResidents ? "Loading residents..." : "Select a registered resident"}</option>
+                {residents.map((resident) => <option key={resident.id} value={resident.id}>{resident.full_name}</option>)}
+              </select>
             </Field>
-            <p className={styles.hint}><Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" /><span>The selected resident’s existing account will be linked to the case.</span></p>
+            {lookupError ? <div className={styles.lookupError}>
+              <p role="alert">Could not load registered residents.</p>
+              <button type="button" className="admin-button admin-button-secondary" onClick={loadResidents} disabled={locked}>Retry residents</button>
+            </div> : <p className={styles.hint}><Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>The selected resident's existing account will be linked to the case.</span>
+            </p>}
           </>
         )}
 
@@ -127,7 +150,9 @@ export default function ResidentPicker({ role, value, onChange, required, formId
 
         {credentials && (
           <div role="status" className={styles.credentials}>
-            <p className="font-semibold text-accent">{party} account created and linked.</p>
+            <p className="font-semibold text-accent">{credentials.name} is linked as {party.toLowerCase()}.</p>
+            <p className="text-sm">This account stays registered if the case is canceled.</p>
+            <p className="text-xs text-foreground-muted">Share these sign-in details privately with the resident.</p>
             <p className="font-mono text-xs">Login ID: {credentials.email}</p>
             <p className="font-mono text-sm font-semibold text-primary">Temp password: {credentials.tempPassword}</p>
           </div>

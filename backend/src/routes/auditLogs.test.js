@@ -45,7 +45,7 @@ describe("GET /audit-logs", () => {
       order: () => Promise.resolve({ data: [{ id: "a1" }, { id: "a2" }], error: null }),
     });
 
-    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).get("/audit-logs");
+    const res = await request(buildTestApp({ id: "sec-1", role: "punong" })).get("/audit-logs");
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
@@ -60,7 +60,7 @@ describe("GET /audit-logs", () => {
         }),
     });
 
-    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).get("/audit-logs");
+    const res = await request(buildTestApp({ id: "sec-1", role: "punong" })).get("/audit-logs");
 
     expect(res.status).toBe(200);
     expect(res.body[0].actor.full_name).toBe("Ana Reyes");
@@ -76,7 +76,7 @@ describe("GET /audit-logs", () => {
         }),
     });
 
-    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).get("/audit-logs");
+    const res = await request(buildTestApp({ id: "sec-1", role: "punong" })).get("/audit-logs");
 
     expect(res.status).toBe(200);
     expect(res.body[0].complaint.reference_number).toBe("REF-2026-000001");
@@ -104,5 +104,74 @@ describe("GET /audit-logs", () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe("Secretary audit scope", () => {
+  const actorId = "00000000-0000-4000-8000-000000000001";
+  const caseId = "00000000-0000-4000-8000-000000000002";
+  const caseRow = {
+    actor_id: actorId, actor: { full_name: "Ana Reyes" }, complaint_id: caseId,
+    complaint: { reference_number: "CASE-123" }, module: "Cases", action: "Registered case",
+    created_at: "2026-12-06T16:00:00.000Z", private_metadata: "secret canary",
+  };
+  const secretary = buildTestApp({ role: "secretary" });
+
+  beforeEach(() => {
+    const rows = [
+      { ...caseRow, id: "reset", module: "User Accounts", action: "Reset user password" },
+      { ...caseRow, id: "unsafe", action: "credential=secret canary" },
+      { ...caseRow, id: "unlinked", complaint: null },
+      ...Array.from({ length: 251 }, (_, index) => ({ ...caseRow, id: String(index) })),
+      { ...caseRow, id: "previous-day", created_at: "2026-12-06T15:59:59.999Z",
+        module: "Scheduling", action: "Added schedule" },
+    ];
+    const query = {
+      in: () => query, eq: () => query, order: () => query,
+      range: (start, end) => Promise.resolve({ data: rows.slice(start, end + 1), error: null }),
+    };
+    mockSelect.mockReset().mockReturnValue(query);
+  });
+
+  it("counts all authorized rows, including repeated actions, across database batches", async () => {
+    const response = await request(secretary).get("/audit-logs/secretary?page=2");
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(252);
+    expect(response.body.entries).toHaveLength(25);
+    expect(response.body.entries[0]).toMatchObject({ id: "25", caseId, caseReference: "CASE-123" });
+    expect(response.text).not.toMatch(/secret canary|Reset user password/);
+    expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("complaints!inner"));
+  });
+
+  it.each(["Ana Reyes", "Registered case", "Cases", "CASE-123"])("searches %s with combined filters and Manila dates", async (search) => {
+    const response = await request(secretary).get("/audit-logs/secretary").query({
+      search, module: "Cases", actor: actorId, from: "2026-12-07", to: "2026-12-07",
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(251);
+    expect(response.body.actors).toEqual([{ id: actorId, name: "Ana Reyes" }]);
+  });
+
+  it("applies the Manila end-of-day boundary", async () => {
+    const response = await request(secretary).get("/audit-logs/secretary?to=2026-12-06");
+    expect(response.body.entries.map(({ id }) => id)).toEqual(["previous-day"]);
+  });
+
+  it("restricts the legacy route and rejects audit writes", async () => {
+    const response = await request(secretary).get("/audit-logs");
+    expect(response.body).toHaveLength(252);
+    expect(response.text).not.toMatch(/secret canary|Reset user password/);
+    for (const method of ["post", "patch", "delete"]) {
+      expect((await request(secretary)[method]("/audit-logs/secretary")).status).toBe(404);
+    }
+  });
+
+  it.each(["admin", "punong", "lupon", "complainant"])("denies %s on the Secretary endpoint", async (role) => {
+    expect((await request(buildTestApp({ role })).get("/audit-logs/secretary")).status).toBe(403);
+  });
+
+  it.each(["from=2026-02-30", "from=2026-12-07&to=2026-12-06", "page=0", "actor=bad", "module=Settings"])
+  ("rejects invalid filters %s", async (query) => {
+    expect((await request(secretary).get("/audit-logs/secretary?" + query)).status).toBe(400);
   });
 });

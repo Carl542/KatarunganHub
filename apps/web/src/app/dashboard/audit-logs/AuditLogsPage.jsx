@@ -6,10 +6,12 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import AdminAuditLogs from "./AdminAuditLogs";
+import SecretaryAuditLogs from "./SecretaryAuditLogs";
 
 export default function AuditLogsPage() {
   const profile = useCurrentProfile();
   if (!profile) return <p role="status">Loading audit logs…</p>;
+  if (profile.role === "secretary") return <SecretaryAuditLogs />;
   return profile.role === "admin" ? <AdminAuditLogs /> : <StaffAuditLogs />;
 }
 

@@ -37,7 +37,106 @@ router.get("/admin", requireAuth, requireRole("admin"), async (req, res) => {
   return res.json({ entries, nextOffset: data.length === batchSize ? offset + batchSize : null });
 });
 
+const secretaryActions = new Map([
+  ["Cases", new Set(["Registered case"])],
+  ["Scheduling", new Set(["Added schedule"])],
+  ["Jurisdiction", new Set(["Reviewed jurisdiction"])],
+  ["Workflow", new Set(["Recorded workflow transition"])],
+  ["Pangkat", new Set(["Recorded Pangkat formation"])],
+  ["Attendance", new Set(["Recorded attendance", "Recorded attendance with session snapshot"])],
+  ["Documents", new Set(["Created document", "Approved document"])],
+]);
+
+const pageSize = 25;
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function manilaMidnight(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const midnight = Date.parse(value + "T00:00:00Z");
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== value) return NaN;
+  return midnight - 8 * 60 * 60 * 1000;
+}
+
+async function secretaryAudit(req, res, legacy = false) {
+  res.set("Cache-Control", "no-store");
+  const { search = "", module = "", actor = "", from = "", to = "", page = "1", complaintId = "" } = req.query;
+  if ([search, module, actor, from, to, page, complaintId].some((value) => typeof value !== "string")) {
+    return res.status(400).json({ error: "Invalid audit log filters." });
+  }
+  const pageNumber = Number(page);
+  const start = from ? manilaMidnight(from) : -Infinity;
+  const lastDay = to ? manilaMidnight(to) : Infinity;
+  if (search.length > 160 || (module && !secretaryActions.has(module)) ||
+      (actor && !uuid.test(actor)) || (complaintId && !uuid.test(complaintId)) ||
+      Number.isNaN(start) || Number.isNaN(lastDay) || start > lastDay ||
+      !/^\d+$/.test(page) || !Number.isSafeInteger(pageNumber * pageSize) || pageNumber < 1) {
+    return res.status(400).json({ error: "Invalid audit log filters." });
+  }
+
+  const keyword = search.trim().toLowerCase();
+  const scopedFields = fields.replace("complaints(", "complaints!inner(");
+  const entries = [];
+  const actors = new Map();
+  const modules = new Set();
+  let total = 0;
+  const firstRecord = (pageNumber - 1) * pageSize;
+
+  // Search includes joined actor names and case references. Count only authorized matches.
+  for (let offset = 0; ; offset += batchSize) {
+    let query = getSupabaseClient().from("audit_logs")
+      .select(scopedFields)
+      .in("module", [...secretaryActions.keys()]);
+    if (complaintId) query = query.eq("complaint_id", complaintId);
+    const { data, error } = await query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(offset, offset + batchSize - 1);
+
+    if (error) {
+      console.error("Secretary audit log query failed", { code: error.code });
+      return res.status(500).json({ error: "Could not load audit logs." });
+    }
+
+    for (const row of data) {
+      if (!row.complaint_id || !row.complaint || !secretaryActions.get(row.module)?.has(row.action)) continue;
+      const actorName = row.actor?.full_name ?? null;
+      const caseReference = row.complaint.reference_number ?? null;
+      if (legacy) {
+        const { id, actor_id, action, module, complaint_id, created_at } = row;
+        entries.push({ id, actor_id, action, module, complaint_id, created_at,
+          actor: actorName ? { full_name: actorName } : null,
+          complaint: { reference_number: caseReference } });
+        if (entries.length === 1000) return res.json(entries);
+        continue;
+      }
+
+      if (row.actor_id && !actors.has(row.actor_id)) actors.set(row.actor_id, actorName ?? "Unrecorded actor");
+      modules.add(row.module);
+      const timestamp = Date.parse(row.created_at);
+      if ((module && row.module !== module) || (actor && row.actor_id !== actor) ||
+          timestamp < start || timestamp >= lastDay + 86_400_000 ||
+          (keyword && ![actorName, row.action, row.module, caseReference].some((value) =>
+            value?.toLowerCase().includes(keyword)))) continue;
+
+      if (total >= firstRecord && entries.length < pageSize) {
+        entries.push({ id: row.id, timestamp: row.created_at, actorName, action: row.action,
+          module: row.module, caseId: row.complaint_id, caseReference });
+      }
+      total += 1;
+    }
+    if (data.length < batchSize) break;
+  }
+
+  if (legacy) return res.json(entries);
+  return res.json({ entries, total, pageSize, modules: [...modules].sort(),
+    actors: [...actors].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) });
+}
+
+router.get("/secretary", requireAuth, requireRole("secretary"), (req, res) => secretaryAudit(req, res));
+
+
 router.get("/", requireAuth, requireRole("admin", "punong", "secretary", "lupon"), async (req, res) => {
+  if (req.user.role === "secretary") return secretaryAudit(req, res, true);
   const supabase = getSupabaseClient();
   let query = supabase.from("audit_logs").select(fields);
 

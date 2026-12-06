@@ -133,8 +133,10 @@ function DocumentBody({ type, caseData, upcomingSchedule, schedules, attendance 
           return (
             <div key={a.id} className="mb-6 pb-6 border-b border-foreground/20 last:border-0">
               <p className="font-semibold mb-2">
-                Session {i + 1} — {schedule ? formatDate(schedule.scheduled_at) : formatDate(a.created_at)}
+                Session {i + 1} — {schedule ? formatDate(schedule.scheduled_at) : caseData.type === "Lupon" ? "Hearing date not recorded" : formatDate(a.created_at)}
               </p>
+              {caseData.type === "Lupon" && !schedule && a.created_at &&
+                <p className="text-sm text-foreground-muted">Attendance recorded on {formatDate(a.created_at)}</p>}
               <table className="w-full text-sm mb-3">
                 <tbody>
                   <tr>

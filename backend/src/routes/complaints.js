@@ -133,6 +133,12 @@ router.get("/", requireAuth, requireRole("punong", "secretary", "lupon", "compla
 
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: error.message });
+  if (req.user.role === "secretary" && req.query.scheduleOptions === "true") {
+    return res.json(data.map((record) => ({
+      ...record,
+      scheduleTypes: record.type === "Lupon" ? luponScheduleTypes(record) : [],
+    })));
+  }
   res.json(data);
 });
 

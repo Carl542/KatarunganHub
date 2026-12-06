@@ -14,6 +14,9 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, as
   const supabase = getSupabaseClient();
   const { type, scheduledAt, venue, facilitatorId } = req.body ?? {};
   const lupon = req.complaint.type === "Lupon";
+  if (req.user.role === "secretary" && ["Non-Lupon", "Pending classification"].includes(req.complaint.type)) {
+    return res.status(409).json({ error: "The Secretary can schedule hearings only for eligible Lupon cases." });
+  }
   let slot;
   if (lupon) {
     if (!luponScheduleTypes(req.complaint).includes(type)) return res.status(409).json({ error: "This hearing type is unavailable at the current stage." });

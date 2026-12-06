@@ -14,6 +14,10 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, va
   const { scheduleId, complainantAttendance, respondentAttendance, luponAttendance, result, remarks } =
     req.body ?? {};
 
+  if (req.user.role === "secretary" && req.complaint.type === "Non-Lupon") {
+    return res.status(409).json({ error: "Non-Lupon attendance records are read-only for the Secretary." });
+  }
+
   const supabase = getSupabaseClient();
   if (req.complaint.type === "Lupon") {
     if (req.complaint.status === "Closed" || req.complaint.workflow_stage === "Closed") {

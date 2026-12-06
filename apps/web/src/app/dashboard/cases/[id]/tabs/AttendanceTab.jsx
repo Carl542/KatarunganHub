@@ -260,8 +260,11 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
   return (
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
-        <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>
-        <p className="text-sm text-foreground-muted">{historyOnly ? "Review previously recorded attendance and proceedings for this case." : "Record who attended an eligible hearing and document what took place."}</p>
+        {historyOnly ? <div className={styles.historyOnlyHeading}>
+          <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>
+          <span className={styles.readOnlyBadge}>Read-only</span>
+        </div> : <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>}
+        <p className="text-sm text-foreground-muted">{historyOnly ? "The Non-Lupon workflow has no hearing-attendance stage. Previously recorded attendance and proceedings remain available." : "Record who attended an eligible hearing and document what took place."}</p>
       </header>}
       {refined && loadingHearings && canManage && <p role="status">Checking eligible hearings…</p>}
       {refined && !historyOnly && (!loadingHearings || !canManage) && restriction && <aside className={styles.scheduleRestriction} aria-labelledby="attendance-restriction-heading">

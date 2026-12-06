@@ -89,8 +89,11 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
   return (
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
-        <h2 className={styles.overviewHeading}>Case Schedules</h2>
-        <p className="text-foreground-muted text-sm">{historyOnly ? "Review previously recorded schedules for this case." : "Review scheduled proceedings and add hearings when the workflow allows."}</p>
+        {historyOnly ? <div className={styles.historyOnlyHeading}>
+          <h2 className={styles.overviewHeading}>Case Schedules</h2>
+          <span className={styles.readOnlyBadge}>Read-only</span>
+        </div> : <h2 className={styles.overviewHeading}>Case Schedules</h2>}
+        <p className="text-foreground-muted text-sm">{historyOnly ? "The Non-Lupon workflow has no hearing-scheduling stage. Previously recorded schedules remain available." : "Review scheduled proceedings and add hearings when the workflow allows."}</p>
       </header>}
       {refined && !historyOnly && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="schedule-restriction-heading">
         <span aria-hidden="true"><Icon name="lock" /></span>

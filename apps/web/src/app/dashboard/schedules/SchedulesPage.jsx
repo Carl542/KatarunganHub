@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/apiClient";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
+import { useCurrentProfile } from "@/lib/useCurrentProfile";
 
 const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
@@ -64,6 +65,8 @@ function monthCells(year, month) {
 }
 
 export default function SchedulesPage() {
+  const profile = useCurrentProfile();
+  const secretary = profile?.role === "secretary";
   const today = new Date();
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [selectedDay, setSelectedDay] = useState(today.getDate());
@@ -86,9 +89,12 @@ export default function SchedulesPage() {
   const [addError, setAddError] = useState("");
   const [adding, setAdding] = useState(false);
 
+  const caseOptions = secretary ? cases.filter((record) => record.scheduleTypes?.length) : cases;
+  const allowedTypes = cases.find((record) => record.id === form.caseId)?.scheduleTypes || [];
+
   function load() {
     setLoading(true);
-    Promise.all([apiFetch("/schedules"), apiFetch("/complaints")])
+    Promise.all([apiFetch("/schedules"), apiFetch("/complaints?scheduleOptions=true")])
       .then(([scheduleData, caseData]) => {
         setSchedules(scheduleData);
         setCases(caseData.filter((c) => c.status !== "Closed"));
@@ -115,11 +121,11 @@ export default function SchedulesPage() {
 
   async function handleAddSchedule(e) {
     e.preventDefault();
-    if (!form.caseId) return;
+    if (!form.caseId || (secretary && !allowedTypes.includes(form.type))) return;
     setAddError("");
     setAdding(true);
     try {
-      const scheduledDate = form.scheduledAt ? new Date(form.scheduledAt).toISOString() : null;
+      const scheduledDate = form.scheduledAt ? new Date(secretary ? form.scheduledAt + "+08:00" : form.scheduledAt).toISOString() : null;
       await apiFetch(`/complaints/${form.caseId}/schedules`, {
         method: "POST",
         body: JSON.stringify({
@@ -304,34 +310,46 @@ export default function SchedulesPage() {
             <select
               required
               value={form.caseId}
-              onChange={(e) => setForm({ ...form, caseId: e.target.value })}
+              onChange={(e) => {
+                const caseId = e.target.value;
+                const scheduleTypes = caseOptions.find((record) => record.id === caseId)?.scheduleTypes;
+                setForm({ ...form, caseId, ...(secretary && { type: scheduleTypes?.[0] || "", facilitatorId: "" }) });
+              }}
               className="border border-border rounded-md px-3.5 py-2.5 text-sm bg-white focus-visible:outline-2 focus-visible:outline-primary"
             >
               <option value="">Select case</option>
-              {cases.map((c) => (
+              {caseOptions.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.reference_number} — {c.title}
                 </option>
               ))}
             </select>
           </label>
+          {secretary && !loading && !caseOptions.length && <p className="text-sm text-foreground-muted sm:col-span-2">
+            No Lupon cases are currently eligible for scheduling.
+          </p>}
 
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold tracking-wider uppercase text-foreground-muted">Hearing Type</span>
             <select
-              value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value })}
+              value={secretary ? (allowedTypes.includes(form.type) ? form.type : "") : form.type}
+              disabled={secretary && !allowedTypes.length}
+              onChange={(e) => setForm({ ...form, type: e.target.value, ...(secretary && { facilitatorId: "" }) })}
               className="border border-border rounded-md px-3.5 py-2.5 text-sm bg-white focus-visible:outline-2 focus-visible:outline-primary"
             >
+              {secretary ? (allowedTypes.length
+                ? allowedTypes.map((type) => <option key={type} value={type}>{type}</option>)
+                : <option value="">Select an eligible case</option>) : <>
               <option value="Punong Barangay mediation">Mediation</option>
               <option value="Pangkat conciliation">Conciliation</option>
               <option value="Pangkat Hearing">Pangkat Hearing</option>
               <option value="Follow-up conference">Follow-up / Settlement</option>
+              </>}
             </select>
           </label>
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold tracking-wider uppercase text-foreground-muted">Date &amp; Time *</span>
+            <span className="text-xs font-semibold tracking-wider uppercase text-foreground-muted">Date &amp; Time{secretary ? " (Asia/Manila)" : ""} *</span>
             <input
               required
               type="datetime-local"
@@ -354,7 +372,7 @@ export default function SchedulesPage() {
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold tracking-wider uppercase text-foreground-muted">Facilitator / Conciliator</span>
             <UserPicker
-              roles={STAFF_ROLES}
+              roles={secretary && form.type === "Punong Barangay mediation" ? ["punong"] : STAFF_ROLES}
               value={form.facilitatorId}
               onChange={(v) => setForm({ ...form, facilitatorId: v })}
               placeholder="Select facilitator"
@@ -364,7 +382,7 @@ export default function SchedulesPage() {
           {addError && <p className="text-danger text-sm sm:col-span-2">{addError}</p>}
           <button
             type="submit"
-            disabled={adding}
+            disabled={adding || (secretary && !allowedTypes.includes(form.type))}
             className="bg-primary text-white rounded-md hover:bg-primary/90 transition-all min-h-11 py-2.5 font-semibold sm:col-span-2 disabled:opacity-60"
           >
             {adding ? "Saving Schedule…" : "Save Schedule"}

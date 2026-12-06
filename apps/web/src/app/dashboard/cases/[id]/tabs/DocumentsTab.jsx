@@ -5,6 +5,7 @@ import { apiFetch, apiDownload } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import { DOCUMENT_TYPES } from "@/lib/documentTypes";
+import styles from "../SecretaryCaseDetails.module.css";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
@@ -15,6 +16,7 @@ export default function DocumentsTab({ caseId, refined = false }) {
   const [type, setType] = useState(DOCUMENT_TYPES[0]);
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
+  const [historyError, setHistoryError] = useState("");
   const [loading, setLoading] = useState(true);
   const fileInput = useRef(null);
   const inFlight = useRef(false);
@@ -22,9 +24,10 @@ export default function DocumentsTab({ caseId, refined = false }) {
 
   function load() {
     setLoading(true);
+    setHistoryError("");
     apiFetch(`/complaints/${caseId}/documents`)
       .then(setDocuments)
-      .catch((err) => setError(err.message))
+      .catch((err) => setHistoryError(err.message))
       .finally(() => setLoading(false));
   }
 
@@ -75,21 +78,85 @@ export default function DocumentsTab({ caseId, refined = false }) {
     }
   }
 
+  const historyTable = (
+    <table className="w-full text-sm" aria-label={refined ? "Document records" : undefined}>
+      <thead className="bg-primary-light text-left">
+        <tr>
+          <th scope="col" className="px-4 py-2">{refined ? "Document Type" : "Type"}</th>
+          <th scope="col" className="px-4 py-2">{refined ? "Attachment" : "File"}</th>
+          <th scope="col" className="px-4 py-2">Version</th>
+          <th scope="col" className="px-4 py-2">Status</th>
+          <th scope="col" className="px-4 py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {documents.length === 0 && (
+          <tr>
+            <td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>
+              No documents yet.
+            </td>
+          </tr>
+        )}
+        {documents.map((d) => (
+          <tr key={d.id} className="border-t">
+            <td className="px-4 py-2">{d.type}</td>
+            <td className="px-4 py-2">
+              {refined ? (d.storage_path ? d.original_filename || "Attachment" : "No attachment") : d.storage_path ? (
+                <button onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline">
+                  {d.original_filename || "Download"}
+                </button>
+              ) : (
+                <span className="text-foreground-muted">—</span>
+              )}
+            </td>
+            <td className="px-4 py-2">{refined ? d.version || "Not recorded" : d.version}</td>
+            <td className="px-4 py-2">{refined ? <span data-case-record-status={d.status}>{d.status || "Not recorded"}</span> : d.status}</td>
+            <td className="px-4 py-2">
+              {refined && d.storage_path && <button type="button" onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline" aria-label={`Download ${d.original_filename || d.type}`}>Download</button>}
+              {d.status === "Draft" && profile?.role === "punong" && (
+                <button onClick={() => handleApprove(d.id)} className="text-primary font-medium">
+                  Approve
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
+      {refined && <header>
+        <h2 className={styles.overviewHeading}>Case Documents</h2>
+        <p className="text-sm text-foreground-muted">Prepare draft documents and review attachments recorded for this case.</p>
+      </header>}
       {canManage && (
-      <form onSubmit={handleCreate} className="bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3">
-        <h2 className="font-display text-lg font-semibold">Case Documents</h2>
-        <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+      <form onSubmit={handleCreate} className={refined ? `admin-panel ${styles.card} ${styles.scheduleForm}` : "bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3"}>
+        {refined ? <h3 className={styles.workflowHeading}>Create Document Draft</h3> : <h2 className="font-display text-lg font-semibold">Case Documents</h2>}
+        <div className={refined ? styles.documentFields : "flex flex-col sm:flex-row sm:items-end gap-3"}>
           <label className="flex flex-col gap-1 flex-1">
-            <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">Document type</span>
-            <select value={type} onChange={(e) => setType(e.target.value)} className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary">
+            <span className={refined ? "text-sm font-medium text-foreground-muted" : "text-xs font-medium tracking-wide uppercase text-foreground-muted"}>{refined ? "Document Type" : "Document type"}</span>
+            <select disabled={refined && submitting} value={type} onChange={(e) => setType(e.target.value)} className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary">
               {DOCUMENT_TYPES.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 flex-1">
+          {refined ? <div className={styles.documentAttachment}>
+            <span className="text-sm font-medium text-foreground-muted">Attachment (optional)</span>
+            <input ref={fileInput} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp"
+              onChange={(event) => setFile(event.target.files?.[0] || null)} />
+            <button type="button" disabled={submitting} className="admin-button admin-button-secondary"
+              onClick={() => fileInput.current?.click()}>
+              <Icon name="upload" /><span>{file?.name || "Choose attachment"}</span>
+            </button>
+            {file && <button type="button" disabled={submitting} className="text-primary text-sm justify-self-start" onClick={() => {
+              fileInput.current.value = "";
+              setFile(null);
+              fileInput.current.nextElementSibling?.focus();
+            }}>Clear attachment</button>}
+          </div> : <label className="flex flex-col gap-1 flex-1">
             <span className="text-xs font-medium tracking-wide uppercase text-foreground-muted">File (optional)</span>
             <span className="border border-border rounded-sm px-3 min-h-11 bg-white text-sm flex items-center gap-2 cursor-pointer focus-within:outline-3 focus-within:outline-primary">
               <Icon name="upload" className="w-4 h-4 text-foreground-muted shrink-0" />
@@ -102,70 +169,37 @@ export default function DocumentsTab({ caseId, refined = false }) {
                 className="sr-only"
               />
             </span>
-          </label>
+          </label>}
           <button
             type="submit"
             disabled={submitting}
-            className="bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium px-4 disabled:opacity-60"
+            className={refined ? "admin-button admin-button-primary" : "bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium px-4 disabled:opacity-60"}
           >
-            {submitting ? "Uploading…" : refined ? "Create draft" : "Create document"}
+            {submitting ? "Uploading…" : refined ? "Create Draft" : "Create document"}
           </button>
         </div>
       </form>
       )}
 
-      {error && <p className="text-danger text-sm">{error}</p>}
-
-      {loading ? (
-        <p className="text-foreground-muted">Loading…</p>
-      ) : (
-        <div className="bg-white/90 rounded-sm border border-border overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-primary-light text-left">
-              <tr>
-                <th className="px-4 py-2">Type</th>
-                <th className="px-4 py-2">File</th>
-                <th className="px-4 py-2">Version</th>
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {documents.length === 0 && (
-                <tr>
-                  <td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>
-                    No documents yet.
-                  </td>
-                </tr>
-              )}
-              {documents.map((d) => (
-                <tr key={d.id} className="border-t">
-                  <td className="px-4 py-2">{d.type}</td>
-                  <td className="px-4 py-2">
-                    {refined ? (d.original_filename || "Not recorded") : d.storage_path ? (
-                      <button onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline">
-                        {d.original_filename || "Download"}
-                      </button>
-                    ) : (
-                      <span className="text-foreground-muted">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2">{refined && d.version != null ? `Version ${d.version}` : d.version}</td>
-                  <td className="px-4 py-2">{refined ? <span data-case-record-status={d.status}>{d.status || "Not recorded"}</span> : d.status}</td>
-                  <td className="px-4 py-2">
-                    {refined && d.storage_path && <button type="button" onClick={() => handleDownload(d)} className="text-primary font-medium hover:underline">Download</button>}
-                    {d.status === "Draft" && profile?.role === "punong" && (
-                      <button onClick={() => handleApprove(d.id)} className="text-primary font-medium">
-                        Approve
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {error && <p className="text-danger text-sm" role="alert">{error}</p>}
+      {refined ? <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="document-history-heading">
+        <header>
+          <h3 id="document-history-heading" className={styles.workflowHeading}>Document History</h3>
+          {!loading && !historyError && <span className={styles.scheduleCount}>{documents.length} {documents.length === 1 ? "record" : "records"}</span>}
+        </header>
+        {loading ? <p className={styles.scheduleMessage} role="status">Loading documents…</p>
+          : historyError ? <div className={styles.scheduleMessage}>
+            <p className="text-danger" role="alert">Could not load document history. {historyError}</p>
+            <button type="button" className="admin-button admin-button-secondary" onClick={load}>Retry</button>
+          </div> : !documents.length ? <div className={styles.scheduleEmpty}>
+            <span aria-hidden="true"><Icon name="file-text" /></span>
+            <div><h4>No documents recorded</h4><p>Drafts and other recorded documents for this case will appear here.</p></div>
+          </div> : historyTable}
+      </section> : <>
+        {historyError && <p role="alert" className="text-danger text-sm">{historyError}</p>}
+        {loading ? <p className="text-foreground-muted">Loading…</p>
+          : <div className="bg-white/90 rounded-sm border border-border overflow-x-auto">{historyTable}</div>}
+      </>}
     </div>
   );
 }

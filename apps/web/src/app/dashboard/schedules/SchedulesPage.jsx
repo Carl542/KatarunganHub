@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/apiClient";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
+import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import styles from "./SchedulesPage.module.css";
 
@@ -22,6 +23,9 @@ const HEARING_COLORS = {
 const DAY = 86400000;
 const MANILA_OFFSET = 8 * 60 * 60 * 1000;
 const manilaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" });
+const manilaDateTime = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
+});
 const manilaTime = new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", timeStyle: "short" });
 const dateLabel = new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", dateStyle: "full" });
 const monthLabel = new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", month: "long", year: "numeric" });
@@ -64,6 +68,42 @@ function Session({ record }) {
     <p><Icon name="map-pin" />{record.venue || "Venue not recorded"}</p>
     <p><Icon name="user" />{record.facilitator?.full_name || "Facilitator not recorded"}</p>
   </article>;
+}
+
+function HearingList({ records, canViewCase, filtered }) {
+  return <section aria-labelledby="scheduled-hearings-heading">
+    <header className={styles.hearingListHeader}>
+      <h2 id="scheduled-hearings-heading">Scheduled Hearings</h2>
+      <span aria-live="polite" className={styles.hearingCount}>{records.length} {records.length === 1 ? "record" : "records"}</span>
+    </header>
+    {records.length ? <table className={styles.hearingTable} aria-labelledby="scheduled-hearings-heading">
+      <thead><tr>
+        <th scope="col">Date &amp; Time<small>Asia/Manila</small></th>
+        <th scope="col">Case Reference</th>
+        <th scope="col">Hearing Type</th>
+        <th scope="col">Venue</th>
+        <th scope="col">Facilitator</th>
+        <th scope="col">Status</th>
+        <th scope="col">Actions</th>
+      </tr></thead>
+      <tbody>{records.map((record) => {
+        const reference = record.complaint?.reference_number;
+        const href = canViewCase && record.complaint_id ? `/dashboard/cases/${record.complaint_id}` : null;
+        return <tr key={record.id}>
+          <td><time dateTime={record.scheduled_at}>{manilaDateTime.format(new Date(record.scheduled_at))}</time></td>
+          <td>{reference && href ? <Link href={href}>{reference}</Link> : reference || "Not recorded"}</td>
+          <td>{sessionLabel(record)}</td>
+          <td>{record.venue || "Not recorded"}</td>
+          <td>{record.facilitator?.full_name || "Not recorded"}</td>
+          <td><span className={styles.status} data-status={record.status}>{record.status || "Not recorded"}</span></td>
+          <td>{href && <Link href={href} aria-label={reference ? `View case ${reference}` : "View case"}>View case</Link>}</td>
+        </tr>;
+      })}</tbody>
+    </table> : <div className={`${styles.empty} ${styles.hearingListEmpty}`}>
+      <Icon name="calendar" />
+      <p>{filtered ? "No hearings match the selected filters this month." : "No hearings scheduled for this month."}</p>
+    </div>}
+  </section>;
 }
 
 function scheduleDate(value, secretary) {
@@ -194,7 +234,10 @@ export default function SchedulesPage() {
   const dayRecords = visible.get(selected) || [];
   const types = [...new Set(schedules.map(({ type }) => type).filter(Boolean))].sort();
   const statuses = [...new Set(schedules.map(({ status }) => status).filter(Boolean))].sort();
-  const monthDays = [...visible.keys()].filter((day) => start <= day && day < next).sort((a, b) => a - b);
+  const monthRecords = view === "List" ? [...visible.entries()]
+    .filter(([day]) => start <= day && day < next)
+    .flatMap(([, records]) => records)
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)) : [];
   const currentWeek = getWeekStart(today);
   const metrics = [
     ["Today", "calendar", entries.filter(({ day }) => day === today).length],
@@ -275,7 +318,7 @@ export default function SchedulesPage() {
       : error ? <div className={`admin-panel ${styles.message}`}><p role="alert">{error}</p>
         <button type="button" className="admin-button admin-button-secondary" onClick={loadSchedules}>Retry</button>
       </div>
-      : <div className={styles.calendarLayout}>
+      : <div className={view === "List" ? styles.listLayout : styles.calendarLayout}>
         <section className={`admin-panel ${styles.calendar}`} aria-label="Schedule calendar">
           <header className={styles.toolbar}>
             <div className={styles.navigation}>
@@ -299,12 +342,9 @@ export default function SchedulesPage() {
               </select></label>
             </div>
           </header>
-          {view === "List" ? <div className={styles.list}>
-            {monthDays.length ? monthDays.map((day) => <section key={day}>
-              <h3><button type="button" onClick={() => setSelected(day)}>{dateLabel.format(day)}</button></h3>
-              {visible.get(day).map((record) => <Session key={record.id} record={record} />)}
-            </section>) : <p>No hearings match this month and the current filters.</p>}
-          </div> : <>
+          {view === "List" ? <HearingList records={monthRecords}
+            canViewCase={canAccessDashboardRoute(profile?.role, "/dashboard/cases/[id]")}
+            filtered={Boolean(typeFilter || statusFilter)} /> : <>
             <div className={styles.weekdays} aria-hidden="true">{WEEKDAYS.map((day) => <span key={day}>{day}</span>)}</div>
             <div className={styles.days}>
               {days.map((day) => {
@@ -325,11 +365,11 @@ export default function SchedulesPage() {
           </>}
         </section>
 
-        <section className={`admin-panel ${styles.selected}`} aria-label="Selected date">
+        {view !== "List" && <section className={`admin-panel ${styles.selected}`} aria-label="Selected date">
           <header><h2>{dateLabel.format(selected)}</h2><p aria-live="polite">{dayRecords.length} {dayRecords.length === 1 ? "hearing" : "hearings"}</p></header>
           {dayRecords.length ? dayRecords.map((record) => <Session key={record.id} record={record} />)
             : <div className={styles.empty}><Icon name="calendar" /><p>No hearings {typeFilter || statusFilter ? "match these filters" : "scheduled"} for this date.</p></div>}
-        </section>
+        </section>}
       </div>}
   </div>;
 }

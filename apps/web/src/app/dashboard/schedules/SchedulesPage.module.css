@@ -1,4 +1,4 @@
-﻿.page { display:grid; gap:14px; min-width:0; container-type:inline-size; }
+.page { display:grid; gap:14px; min-width:0; container-type:inline-size; }
 .header,.navigation,.filters,.sessionHeader { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .header { justify-content:space-between; }
 .header h1,.page h2 { font-family:var(--font-display),Georgia,serif; font-weight:600; color:var(--color-sidebar); }
@@ -42,13 +42,13 @@
 :is(.chip,.type)[data-tone="purple"] { background:#f0e8fa; color:#65448a; }
 :is(.chip,.type)[data-tone="teal"] { background:#e5f3ef; color:#245c50; }
 .more { font-size:.68rem; }
-.selected,.session,.list,.list section { display:grid; gap:8px; min-width:0; }
-.selected,.list,.message,.form { padding:12px; }
+.selected,.session { display:grid; gap:8px; min-width:0; }
+.selected,.message,.form { padding:12px; }
 .selected header { border-bottom:1px solid var(--color-border); padding-bottom:7px; }
 .session { gap:4px; border:1px solid var(--color-border); border-radius:7px; padding:8px 10px; overflow-wrap:anywhere; }
 .sessionHeader { justify-content:space-between; gap:4px 8px; }
-.session a,.list h3 button { color:var(--color-primary); font-weight:600; text-align:left; }
-.session a:hover,.list h3 button:hover { text-decoration:underline; }
+.session a { color:var(--color-primary); font-weight:600; text-align:left; }
+.session a:hover { text-decoration:underline; }
 .session p { display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--color-foreground-muted); }
 .session p svg { width:.9rem; height:.9rem; flex:none; }
 .status { padding:2px 7px; border-radius:6px; background:#edf0f3; color:#435064; font-size:.75rem; }
@@ -68,3 +68,23 @@
 .formHelp { margin:0; color:var(--color-foreground-muted); font-size:.875rem; }
 .required { color:var(--color-danger); }
 .formActions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+
+
+.listLayout { min-width:0; }
+.hearingListHeader { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:11px 12px; }
+.hearingCount { padding:2px 7px; border-radius:6px; background:#e7edf7; color:var(--color-primary); font-size:.8125rem; }
+.hearingTable { width:100%; table-layout:fixed; text-align:left; font-size:.875rem; }
+.hearingTable :is(th,td) { padding:8px 10px; border-top:1px solid var(--color-border); vertical-align:top; overflow-wrap:anywhere; }
+.hearingTable th { color:var(--color-sidebar); background:#f8f4eb; font-weight:600; }
+.hearingTable th:first-child { width:17%; }
+.hearingTable th:nth-child(3) { width:17%; }
+.hearingTable th:nth-child(4) { width:16%; }
+.hearingTable th:last-child { width:10%; }
+.hearingTable small { display:block; color:var(--color-foreground-muted); font-weight:400; }
+.hearingTable a { color:var(--color-primary); font-weight:600; }
+.hearingTable a:hover { text-decoration:underline; }
+.hearingTable .status { display:inline-block; }
+.hearingListEmpty { margin:0 12px 12px; }
+@container (max-width:34rem) {
+  .hearingTable :is(th,td) { padding:6px 4px; font-size:.75rem; }
+}

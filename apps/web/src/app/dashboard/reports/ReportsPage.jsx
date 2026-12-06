@@ -9,6 +9,7 @@ import StatCard from "@/components/StatCard";
 import { tooltipStyle, barCursorFill } from "@/lib/chartTheme";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import ReportOverview, { ReportCharts } from "./ReportOverview";
+import { SECRETARY_REPORT_BREAKDOWNS, reportTimestamp } from "./secretaryReport";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const DEFAULT_FILTERS = { dateFrom: "", dateTo: "", filedBy: "", search: "", status: "All", type: "All" };
@@ -64,7 +65,7 @@ export default function ReportsPage() {
 
   async function load(selection = filters) {
     const requestId = ++requestLifecycle.current.id;
-    if (isAdmin && selection.dateFrom && selection.dateTo && selection.dateFrom > selection.dateTo) {
+    if ((isAdmin || isSecretary) && selection.dateFrom && selection.dateTo && selection.dateFrom > selection.dateTo) {
       setError("Filed To must be on or after Filed From.");
       setInvalidRange(true);
       setLoading(false);
@@ -116,9 +117,22 @@ export default function ReportsPage() {
   const byProponentRows = summary ? toChartData(summary.byProponent || {}) : [];
 
   function exportCsv() {
-    if (!summary || (isAdmin && (loading || error))) return;
+    if (!summary || ((isAdmin || isSecretary) && (loading || error))) return;
     const includeProponents = !isAdmin && summary.byProponent;
-    const rows = [
+    const rows = isSecretary ? [
+      ["Case Report", barangay.barangay_name || "Barangay"],
+      ["Generated (Asia/Manila)", reportTimestamp.format(generatedAt)],
+      ["Filed From", appliedFilters.dateFrom || "Any date"],
+      ["Filed To", appliedFilters.dateTo || "Any date"],
+      ["Case Type", appliedFilters.type],
+      ["Status Filter", appliedFilters.status],
+      ["Search by Title or Reference", appliedFilters.search || "Any case"],
+      ["Filed By", appliedFilters.filedByLabel || "Any staff member"],
+      [], ["Metric", "Value"],
+      ["Total Cases", summary.total], ["Non-Closed Cases", summary.active],
+      ["Closed Cases", summary.closed], ["Case Closure Rate", `${closureRate}%`],
+      ...SECRETARY_REPORT_BREAKDOWNS.flatMap(([title, key]) => [[], [title, "Cases"], ...Object.entries(summary[key] || {})]),
+    ] : [
       ...(isAdmin ? [
         ["Generated (Asia/Manila)", manilaDate.format(generatedAt)],
         ["Filed From", appliedFilters.dateFrom || "Any date"],
@@ -157,7 +171,7 @@ export default function ReportsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `case-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `case-report-${(isSecretary ? manilaDate.format(generatedAt) : new Date().toISOString().slice(0, 10))}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

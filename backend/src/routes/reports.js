@@ -31,18 +31,14 @@ function increment(counts, key) {
   counts[key] = (counts[key] || 0) + 1;
 }
 
-function adminAssignments(formations) {
-  const officials = new Map();
-  for (const formation of formations) {
-    for (const person of [formation.chairperson, formation.secretary, formation.member]) {
-      if (!person?.id || !person.full_name || !ELIGIBLE_OFFICIAL_ROLES.includes(person.role)) continue;
-      if (!officials.has(person.id)) officials.set(person.id, { name: person.full_name, cases: new Set() });
-      officials.get(person.id).cases.add(formation.complaint_id);
-    }
-  }
+function addIdentity(identities, id, name, caseId) {
+  if (!identities.has(id)) identities.set(id, { name, cases: new Set() });
+  identities.get(id).cases.add(caseId);
+}
+
+function identityCounts(identities, counts = Object.create(null)) {
   const names = new Map();
-  const counts = Object.create(null);
-  for (const { name, cases } of officials.values()) {
+  for (const { name, cases } of identities.values()) {
     let number = names.get(name) || 1;
     let label = name;
     while (Object.hasOwn(counts, label)) label = `${name} (${++number})`;
@@ -52,12 +48,24 @@ function adminAssignments(formations) {
   return counts;
 }
 
+function recordedAssignments(formations, officialsOnly) {
+  const officials = new Map();
+  for (const formation of formations) {
+    for (const person of [formation.chairperson, formation.secretary, formation.member]) {
+      if (!person?.id || (officialsOnly && (!person.full_name || !ELIGIBLE_OFFICIAL_ROLES.includes(person.role)))) continue;
+      addIdentity(officials, person.id, person.full_name || "Name not recorded", formation.complaint_id);
+    }
+  }
+  return identityCounts(officials);
+}
+
 router.get(
   "/summary",
   requireAuth,
   requireRole("admin", "punong", "secretary", "lupon"),
   async (req, res) => {
     const supabase = getSupabaseClient();
+    const secretary = req.user.role === "secretary";
     const includeProponents = req.user.role !== "admin";
     const { dateFrom, dateTo, filedBy, type, status, search } = req.query;
     if ([dateFrom, dateTo, filedBy, type, status, search].some((value) => value !== undefined && typeof value !== "string")) {
@@ -66,9 +74,9 @@ router.get(
 
     const summaryFields = "id, status, type, category:complaint_categories(name), priority:priority_levels(name)";
     let query = supabase.from("complaints").select(includeProponents
-      ? `${summaryFields}, complainant:profiles!complainant_id(full_name)`
+      ? `${summaryFields}, ${secretary ? "complainant_id, " : ""}complainant:profiles!complainant_id(full_name)`
       : `${summaryFields}, filed_at`);
-    if (includeProponents) {
+    if (includeProponents && !secretary) {
       if (dateFrom) query = query.gte("filed_at", dateFrom);
       if (dateTo) query = query.lte("filed_at", dateTo);
     } else {
@@ -84,14 +92,18 @@ router.get(
     if (type && type !== "All") query = query.eq("type", type);
     if (status && status !== "All") query = query.eq("status", status);
     if (search) {
-      if (includeProponents) {
+      if (secretary) {
+        const literal = search.replace(/[\\%_"]/g, "\\$&");
+        const pattern = JSON.stringify(`%${literal}%`);
+        query = query.or(`title.ilike.${pattern},reference_number.ilike.${pattern}`);
+      } else if (includeProponents) {
         query = query.or(`title.ilike.%${search}%,reference_number.ilike.%${search}%`);
       } else {
         query = query.ilike("reference_number", `%${search}%`);
       }
     }
 
-    const { data, error } = includeProponents ? await query : await readAll(query);
+    const { data, error } = includeProponents && !secretary ? await query : await readAll(query);
     if (error) return res.status(500).json({ error: "Could not load the case report." });
 
     const byStatus = Object.create(null);
@@ -99,6 +111,7 @@ router.get(
     const byCategory = Object.create(null);
     const byPriority = Object.create(null);
     const byProponent = Object.create(null);
+    const complainants = new Map();
     const byMonth = Object.create(null);
     let closed = 0;
 
@@ -109,7 +122,10 @@ router.get(
       const priorityName = row.priority?.name || "Unset";
       increment(byCategory, categoryName);
       increment(byPriority, priorityName);
-      if (includeProponents) {
+      if (secretary) {
+        if (row.complainant_id) addIdentity(complainants, row.complainant_id, row.complainant?.full_name || "Name not recorded", row.id);
+        else increment(byProponent, "Complainant not recorded");
+      } else if (includeProponents) {
         const proponentName = row.complainant?.full_name || "Unknown";
         increment(byProponent, proponentName);
       } else if (row.filed_at) {
@@ -119,8 +135,8 @@ router.get(
     }
 
     let byLupon = Object.create(null);
-    const complaintIds = data.filter((row) => includeProponents || row.type === "Lupon").map((row) => row.id);
-    if (!includeProponents) {
+    const complaintIds = data.filter((row) => (includeProponents && !secretary) || row.type === "Lupon").map((row) => row.id);
+    if (!includeProponents || secretary) {
       const formations = [];
       for (let offset = 0; offset < complaintIds.length; offset += 100) {
         const result = await readAll(supabase
@@ -130,9 +146,9 @@ router.get(
         if (result.error) return res.status(500).json({ error: "Could not load Pangkat assignments." });
         formations.push(...result.data);
       }
-      byLupon = adminAssignments(formations);
+      byLupon = recordedAssignments(formations, !secretary);
     }
-    if (includeProponents && complaintIds.length > 0) {
+    if (includeProponents && !secretary && complaintIds.length > 0) {
       const { data: formations, error: pangkatError } = await supabase
         .from("pangkat_formations")
         .select(
@@ -159,7 +175,7 @@ router.get(
       byType,
       byCategory,
       byPriority,
-      ...(includeProponents ? { byProponent } : {}),
+      ...(includeProponents ? { byProponent: secretary ? identityCounts(complainants, byProponent) : byProponent } : {}),
       ...(!includeProponents ? { byMonth: Object.fromEntries(Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b))) } : {}),
       byLupon,
     });

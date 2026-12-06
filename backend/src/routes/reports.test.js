@@ -94,18 +94,18 @@ describe("GET /reports/summary", () => {
     expect(res.body.byPriority).toEqual({ High: 1, Unset: 2 });
   });
 
-  it("aggregates byProponent from the complainant's name, defaulting when unset", async () => {
+  it("groups Secretary complainants by account and keeps namesakes separate", async () => {
     mockSelect.mockReturnValue(
       chainable([
-        { id: "c1", status: "New", type: "Lupon", complainant: { full_name: "Maria Santos" } },
-        { id: "c2", status: "New", type: "Lupon", complainant: { full_name: "Maria Santos" } },
+        { id: "c1", complainant_id: "resident-1", status: "New", type: "Lupon", complainant: { full_name: "Maria Santos" } },
+        { id: "c2", complainant_id: "resident-2", status: "New", type: "Lupon", complainant: { full_name: "Maria Santos" } },
         { id: "c3", status: "Closed", type: "Lupon", complainant: null },
       ])
     );
 
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).get("/reports/summary");
 
-    expect(res.body.byProponent).toEqual({ "Maria Santos": 2, Unknown: 1 });
+    expect(res.body.byProponent).toEqual({ "Maria Santos": 1, "Maria Santos (2)": 1, "Complainant not recorded": 1 });
   });
 
   it("provides the Admin with aggregate results without complainant names", async () => {
@@ -188,15 +188,15 @@ describe("GET /reports/summary", () => {
       chainable([
         {
           complaint_id: "c1",
-          chairperson: { full_name: "Elena Cruz" },
-          secretary: { full_name: "Ben Reyes" },
-          member: { full_name: "Ana Lopez" },
+          chairperson: { id: "official-1", full_name: "Elena Cruz" },
+          secretary: { id: "official-2", full_name: "Ben Reyes" },
+          member: { id: "official-3", full_name: "Ana Lopez" },
         },
         {
           complaint_id: "c2",
-          chairperson: { full_name: "Elena Cruz" },
-          secretary: { full_name: "Ben Reyes" },
-          member: { full_name: "Ana Lopez" },
+          chairperson: { id: "official-1", full_name: "Elena Cruz" },
+          secretary: { id: "official-2", full_name: "Ben Reyes" },
+          member: { id: "official-3", full_name: "Ana Lopez" },
         },
       ])
     );
@@ -218,7 +218,7 @@ describe("GET /reports/summary", () => {
   it("applies dateFrom/dateTo/filedBy filters to the query", async () => {
     const chain = chainable([]);
     const gteSpy = vi.spyOn(chain, "gte");
-    const lteSpy = vi.spyOn(chain, "lte");
+    const ltSpy = vi.spyOn(chain, "lt");
     const eqSpy = vi.spyOn(chain, "eq");
     mockSelect.mockReturnValue(chain);
 
@@ -226,8 +226,8 @@ describe("GET /reports/summary", () => {
       "/reports/summary?dateFrom=2026-01-01&dateTo=2026-12-31&filedBy=sec-1"
     );
 
-    expect(gteSpy).toHaveBeenCalledWith("filed_at", "2026-01-01");
-    expect(lteSpy).toHaveBeenCalledWith("filed_at", "2026-12-31");
+    expect(gteSpy).toHaveBeenCalledWith("filed_at", "2025-12-31T16:00:00.000Z");
+    expect(ltSpy).toHaveBeenCalledWith("filed_at", "2026-12-31T16:00:00.000Z");
     expect(eqSpy).toHaveBeenCalledWith("created_by", "sec-1");
   });
 });

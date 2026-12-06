@@ -364,16 +364,22 @@
 .page[data-secretary-report="true"] .filterGrid { align-items:start; }
 .page[data-secretary-report="true"] .field :is(input,select) { font-size:.875rem; }
 .page[data-secretary-report="true"] .metric { height:100%; padding:12px; }
-.chartRegion[data-secretary-report="true"] .analyticsGrid { align-items:start; grid-auto-rows:auto; gap:14px; }
-.chartRegion[data-secretary-report="true"] .chart { padding:14px; min-height:230px; }
-.chartRegion[data-secretary-report="true"] .typeChart { block-size:190px; flex:0 0 auto; }
-.chartRegion[data-secretary-report="true"] .donutLayout { flex:none; align-items:center; }
+.chartRegion[data-secretary-report="true"] .analyticsGrid { align-items:stretch; grid-auto-rows:auto; gap:12px; }
+.chartRegion[data-secretary-report="true"] .chart { padding:12px; }
+.chartRegion[data-secretary-report="true"] .typeChart { block-size:172px; flex:0 0 auto; }
+.chartRegion[data-secretary-report="true"] .donutLayout { flex:none; align-items:center; gap:8px; }
+.chartRegion[data-secretary-report="true"] .donut { width:min(100%, 150px); }
 .chartRegion[data-secretary-report="true"] .legend { display:block; align-self:center; }
 .chartRegion[data-secretary-report="true"] .horizontalPlot { display:block; flex:none; }
-.chartRegion[data-secretary-report="true"] .horizontalBars { flex:none; align-content:start; }
+.chartRegion[data-secretary-report="true"] .horizontalBars { flex:none; align-content:start; margin-block:5px 3px; }
+.chartRegion[data-secretary-report="true"] .horizontalBars li { min-height:22px; padding-block:2px; }
 .chartRegion[data-secretary-report="true"] :is(.legend li,.horizontalBars li) { overflow-wrap:anywhere; }
 @container (min-width:620px) {
   .page[data-secretary-report="true"] .filterGrid { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .page[data-secretary-report="true"] .searchField { grid-column:auto; }
   .page[data-secretary-report="true"] .filterActions { grid-column:1 / -1; }
+}
+
+@container reports-charts (min-width:840px) {
+  .chartRegion[data-secretary-report="true"] .analyticsGrid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }

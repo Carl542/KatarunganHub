@@ -152,7 +152,7 @@ function SummaryCards({ summary, closureRate, admin, secretary }) {
     { label: "Case Closure Rate", value: `${closureRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
   ];
   return (
-    <dl className={styles.metricGrid}>
+    <dl className={`${styles.metricGrid} ${secretary ? printStyles.screenSummary : ""}`}>
       {metrics.map(({ label, value, icon, color, note }) => (
         <div key={label} className={`admin-panel ${styles.card} ${styles.metric}`}>
           <span className={`grid size-11 shrink-0 place-items-center rounded-lg ${color}`}><Icon name={icon} className="size-5" /></span>
@@ -353,7 +353,7 @@ function PrintHeading({ barangay, appliedFilters, generatedAt, secretary }) {
     filedBy && (filedByLabel ? `Filed by ${filedByLabel}` : "Filtered by filing staff"),
   ].filter(Boolean);
   return (
-    <div className={styles.printHeading}>
+    <div className={`${styles.printHeading} ${secretary ? printStyles.officialHeading : ""}`}>
       <p className="text-xs uppercase tracking-wide">Republic of the Philippines</p>
       <p className="font-display text-lg font-semibold">{barangay.barangay_name || "Barangay"}</p>
       {barangay.barangay_address && <p className="text-xs">{barangay.barangay_address}</p>}
@@ -370,15 +370,28 @@ export function ReportCharts({ summary, secretary = false, admin = false }) {
       <div className={styles.analyticsGrid}>
         <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={admin || secretary ? ADMIN_STATUS_COLORS : STATUS_COLORS} admin={admin} />
         <CasesByType data={summary.byType} secretary={secretary} />
+        {secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />}
         {secretary
           ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." barColor={PRIMARY_BLUE} />
           : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} admin={admin} />}
-        <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={admin} />
+        {!secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={admin} />}
         <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Distinct Lupon cases per member recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={PRIMARY_BLUE} />
         {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by linked complainant account." : undefined} data={summary.byProponent} empty="No data for this range." barColor={secretary ? PRIMARY_BLUE : COMPLAINANT_GOLD} />}
       </div>
     </div>
   );
+}
+
+function SecretaryPrintSummary({ summary, closureRate }) {
+  const metrics = [
+    ["Total", numberFormat.format(summary.total)],
+    ["Non-closed", numberFormat.format(summary.active)],
+    ["Closed", numberFormat.format(summary.closed)],
+    ["Closure rate", `${closureRate}%`],
+  ];
+  return <dl className={printStyles.printSummary} aria-label="Report summary">
+    {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
 }
 
 function SecretaryPrintBreakdowns({ summary }) {
@@ -436,7 +449,10 @@ export default function ReportOverview({ filters, setFilters, appliedFilters, st
         <>
           <SummaryCards summary={summary} closureRate={closureRate} admin={admin} secretary={secretary} />
           <ReportCharts summary={summary} secretary={secretary} admin={admin} />
-          {secretary && <SecretaryPrintBreakdowns summary={summary} />}
+          {secretary && <>
+            <SecretaryPrintSummary summary={summary} closureRate={closureRate} />
+            <SecretaryPrintBreakdowns summary={summary} />
+          </>}
         </>
       )}
     </div>

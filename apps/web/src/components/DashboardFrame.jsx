@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import BrandMark from "./BrandMark";
 import Icon from "./Icon";
+import SecretaryAccountMenu from "./SecretaryAccountMenu";
 import "./admin-portal.css";
 
 const NAV_ICONS = {
@@ -187,13 +188,13 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
           </div>
           <div className="admin-header-actions">
             {today && <span className="admin-header-date"><Icon name="calendar" className="size-4 shrink-0" />{today}</span>}
-            <div className="admin-identity">
+            {role === "secretary" ? <SecretaryAccountMenu {...{ fullName, initials, roleLabel, pathname }} /> : <div className="admin-identity">
               <span className="admin-avatar font-display" aria-hidden="true">{initials}</span>
               <div className="min-w-0">
                 <p className="truncate font-semibold" title={fullName}>{fullName}</p>
                 <p className="text-xs text-foreground-muted">{roleLabel}</p>
               </div>
-            </div>
+            </div>}
             {assistant}
           </div>
         </header>

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createClient } from "@supabase/supabase-js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
@@ -13,6 +14,96 @@ function fallbackEmail(fullName, phoneNumber) {
   const slug = (phoneNumber || fullName || "resident").toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return `${slug}.${Date.now()}@resident.katarunganhub.local`;
 }
+
+const ownProfileFields = "full_name, role, phone_number, address";
+const ownSecretary = [requireAuth, requireRole("secretary")];
+
+function ownProfileResponse(res, data, email) {
+  if (!data) return res.status(409).json({ error: "Your account is no longer available for this action." });
+  const { full_name, role, phone_number, address } = data;
+  return res.json({ full_name, role, phone_number, address, email: email ?? null });
+}
+
+router.get("/me", ...ownSecretary, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { data, error } = await getSupabaseClient().from("profiles").select(ownProfileFields)
+    .eq("id", req.user.id).eq("role", "secretary").eq("status", "Active").maybeSingle();
+  if (error) return res.status(500).json({ error: "Could not load your profile." });
+  return ownProfileResponse(res, data, req.user.email);
+});
+
+router.patch("/me", ...ownSecretary, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { phoneNumber } = req.body ?? {};
+  if (Object.keys(req.body ?? {}).length !== 1 || typeof phoneNumber !== "string") {
+    return res.status(400).json({ error: "Only your contact number can be updated here." });
+  }
+  const phone = phoneNumber.trim();
+  const digits = phone.replace(/\D/g, "");
+  if (phone && (phone.length > 32 || !/^\+?[\d(). -]+$/.test(phone) || digits.length < 7 || digits.length > 15)) {
+    return res.status(400).json({ error: "Enter a valid contact number or leave it blank." });
+  }
+  const { data, error } = await getSupabaseClient().from("profiles").update({ phone_number: phone || null })
+    .eq("id", req.user.id).eq("role", "secretary").eq("status", "Active").select(ownProfileFields).maybeSingle();
+  if (error) return res.status(500).json({ error: "Could not save your contact number." });
+  if (data) await logAudit({ actorId: req.user.id, action: "Updated own contact number", module: "User Accounts", complaintId: null });
+  return ownProfileResponse(res, data, req.user.email);
+});
+
+router.post("/me/password", ...ownSecretary, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { currentPassword, password } = req.body ?? {};
+  if (Object.keys(req.body ?? {}).length !== 2 || typeof currentPassword !== "string" || !currentPassword
+      || currentPassword.length > 1024 || typeof password !== "string" || password.length < 6
+      || Buffer.byteLength(password, "utf8") > 72 || password === currentPassword) {
+    return res.status(400).json({ error: "Enter your current password and a different new password (6 characters minimum, 72 bytes maximum)." });
+  }
+  if (!req.user.email) return res.status(409).json({ error: "A login email is required to change your password here." });
+
+  // A separate Auth client verifies the current password even when the project
+  // does not require current_password on its user update endpoint.
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const verifier = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  let verificationSession = false;
+  try {
+    const { data, error } = await verifier.auth.signInWithPassword({ email: req.user.email, password: currentPassword });
+    verificationSession = Boolean(data?.session);
+    if (error?.status === 429) return res.status(429).json({ error: "Too many attempts. Try again later." });
+    if (error && error.code !== "invalid_credentials") {
+      return res.status(502).json({ error: "Could not verify your current password. Try again." });
+    }
+    if (error || data.user?.id !== req.user.id || !data.session) {
+      return res.status(400).json({ error: "Current password is incorrect." });
+    }
+
+    // Retain the browser session as the session performing the password change.
+    const response = await fetch(new URL("/auth/v1/user", url), {
+      method: "PUT",
+      headers: { apikey: key, Authorization: req.get("Authorization"), "Content-Type": "application/json" },
+      body: JSON.stringify({ password, current_password: currentPassword }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      const { code, error_code: authCode } = await response.json().catch(() => ({}));
+      if ((authCode ?? code) === "weak_password") {
+        return res.status(400).json({ error: "Choose a stronger password that meets the authentication requirements." });
+      }
+      if ((authCode ?? code) === "current_password_mismatch") {
+        return res.status(400).json({ error: "Current password is incorrect." });
+      }
+      if (response.status === 429) return res.status(429).json({ error: "Too many attempts. Try again later." });
+      if (response.status < 500) return res.status(400).json({ error: "Password change was rejected. Sign in again and retry." });
+      return res.status(502).json({ error: "Could not confirm the password change." });
+    }
+    res.json({ success: true });
+  } catch {
+    res.status(502).json({ error: "Could not confirm the password change. If the request timed out, check your password before retrying." });
+  } finally {
+    // Revoke only the temporary verification session.
+    if (verificationSession) await verifier.auth.signOut({ scope: "local" }).catch(() => {});
+  }
+});
 
 router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
   const supabase = getSupabaseClient();

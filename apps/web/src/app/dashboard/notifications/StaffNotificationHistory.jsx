@@ -4,11 +4,11 @@ import Icon from "@/components/Icon";
 import { ROLES } from "@/lib/roles";
 import styles from "./StaffNotificationHistory.module.css";
 
-const STATUS_LABELS = { Sent: "Sent", Queued: "Pending", Failed: "Failed" };
+const SECRETARY_STATUSES = ["Pending", "Sent", "Failed", "Unverified"];
 const ADMIN_STATUSES = ["Pending", "Sent", "Delivered", "Failed", "Unverified"];
 const STATUS_STYLES = { Sent: styles.all, Pending: styles.pending, Queued: styles.pending, Delivered: styles.delivered, Failed: styles.failed };
 const DATE_RANGES = [["all", "All Dates"], ["today", "Today"], ["7days", "Last 7 days"], ["30days", "Last 30 days"]];
-const COLUMN_NAMES = ["Date", "Message", "Channel", "Status", "Case"];
+const SECRETARY_COLUMNS = ["Date & Time", "Message", "Recipient", "Channel", "Status", "Case Reference"];
 const ADMIN_COLUMNS = ["Date & Time", "Message", "Recipient", "Channel", "Status", "Case", "Details"];
 const numberFormat = new Intl.NumberFormat("en-PH");
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
@@ -21,6 +21,7 @@ export function notificationDate(value) {
 
 function NotificationIcon({ name, className = "size-5 shrink-0" }) {
   const paths = {
+    send: "M22 2 9 15M22 2l-7 20-6-7-7-6 20-7z",
     filter: "M3 4h18l-7 8v6l-4 2v-8z",
     download: "M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5",
     sms: "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 9h10M7 13h6",
@@ -31,9 +32,9 @@ function NotificationIcon({ name, className = "size-5 shrink-0" }) {
 
 function Summary({ counts, admin }) {
   const metrics = [
-    ["All Notifications", counts.total, admin ? "Matching notifications" : "Total notifications", "bell", styles.all],
+    ["All Notifications", counts.total, "Matching notifications", "bell", styles.all],
     ["Pending", counts.pending, "Queued or in transit", "clock", styles.pending],
-    ["Sent", counts.sent, admin ? "Accepted or sent to carrier" : `${counts.sentPct}% submitted`, "bell", styles.all],
+    ["Sent", counts.sent, admin ? "Accepted or sent to carrier" : `${counts.sent} of ${counts.total} matching (${counts.sentPct}%)`, admin ? "bell" : "send", styles.all],
     ...(admin ? [["Delivered", counts.delivered, "Confirmed handset delivery", "check-circle", styles.delivered]] : []),
     ["Failed", counts.failed, "Sending failure recorded", "x-circle", styles.failed],
     ...(admin && counts.unverified > 0 ? [["Unverified", counts.unverified, "Evidence unavailable", "info", styles.neutral]] : []),
@@ -79,11 +80,11 @@ function NotificationFilters({ filters, setFilters, channels, cases, disabled, c
       <div className={styles.filters}>
         <FilterSelect label="Date Range" icon="calendar" value={filters.dateRange} entries={DATE_RANGES} onChange={update("dateRange")} disabled={disabled} />
         <FilterSelect label="Channel" icon="sms" value={filters.channel} entries={[["all", "All Channels"], ...channels.map((channel) => [channel, channel])]} onChange={update("channel")} disabled={disabled} />
-        <FilterSelect label="Status" icon="info" value={filters.status} entries={[["all", "All Statuses"], ...(admin ? ADMIN_STATUSES.map((status) => [status, status]) : Object.entries(STATUS_LABELS))]} onChange={update("status")} disabled={disabled} />
+        <FilterSelect label="Status" icon="info" value={filters.status} entries={[["all", "All Statuses"], ...(admin ? ADMIN_STATUSES : SECRETARY_STATUSES).map((status) => [status, status])]} onChange={update("status")} disabled={disabled} />
         <FilterSelect label="Case" icon="file-text" value={filters.caseId} entries={[["all", "All Cases"], ...cases]} onChange={update("caseId")} disabled={disabled} />
         <div className={styles.filterActions}>
           <button type="button" onClick={onReset} disabled={disabled} className={`admin-button admin-button-secondary ${styles.button}`}><Icon name="refresh-cw" /> Reset Filters</button>
-          <button type="button" onClick={onExport} disabled={!canExport} className={`admin-button admin-button-primary ${styles.button} ${styles.export}`}><NotificationIcon name="download" /> Export</button>
+          <button type="button" onClick={onExport} disabled={!canExport} className={`admin-button admin-button-primary ${styles.button} ${styles.export}`}><NotificationIcon name="download" /> {admin ? "Export" : "Export CSV"}</button>
         </div>
       </div>
     </section>
@@ -95,7 +96,7 @@ function Cell({ label, children }) {
 }
 
 function StatusBadge({ status }) {
-  return <span className={`${styles.badge} ${STATUS_STYLES[status] || styles.neutral}`}>{STATUS_LABELS[status] || status || "—"}</span>;
+  return <span className={`${styles.badge} ${STATUS_STYLES[status] || styles.neutral}`}>{status || "—"}</span>;
 }
 
 function NotificationDetails({ row, trigger, onClose }) {
@@ -133,20 +134,23 @@ function NotificationDetails({ row, trigger, onClose }) {
 }
 
 function HistoryTable({ rows, canOpenCases, admin, onDetails }) {
-  const columns = admin ? ADMIN_COLUMNS : COLUMN_NAMES;
+  const columns = admin ? ADMIN_COLUMNS : SECRETARY_COLUMNS;
   return (
-    <table className={styles.table} data-admin={admin || undefined} role="table" aria-label="Notification delivery history">
+    <table className={styles.table} data-admin={admin || undefined} data-secretary={!admin || undefined} role="table" aria-label="Notification delivery history">
       <colgroup>{columns.map((column) => <col key={column} />)}</colgroup>
       <thead role="rowgroup"><tr role="row">{columns.map((column) => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
       <tbody role="rowgroup">
         {rows.map((row) => {
           return (
             <tr key={row.id} role="row">
-              <Cell label="Date">
+              <Cell label={admin ? "Date" : "Date & Time"}>
                 <time dateTime={row.created_at} className="text-foreground-muted">{notificationDate(row.created_at)}</time>
               </Cell>
               <Cell label="Message"><span className={admin ? `${styles.message} ${styles.preview}` : styles.message}>{row.message || "—"}</span></Cell>
-              {admin && <Cell label="Recipient"><div>{ROLES[row.recipientRole] || "—"}<br /><span className="text-foreground-muted">{row.maskedContact || "—"}</span></div></Cell>}
+              <Cell label="Recipient"><div>{ROLES[row.recipientRole] || (admin ? "—" : "Role not recorded")}<br />
+                <span className="text-foreground-muted" title={!admin ? "Masked current account contact. It may differ from the original destination." : undefined}>
+                  {row.maskedContact || (admin ? "—" : "Contact unavailable")}
+                </span></div></Cell>
               <Cell label="Channel">
                 <span className={styles.channel}>
                   <NotificationIcon name={row.channel?.toLowerCase() === "sms" ? "sms" : "mail"} className="size-4 shrink-0 text-foreground-muted" />
@@ -155,9 +159,10 @@ function HistoryTable({ rows, canOpenCases, admin, onDetails }) {
               </Cell>
               <Cell label="Status">
                 <StatusBadge status={row.status} />
+                {!admin && row.status === "Failed" && <small className={styles.failureDetail}>{row.deliveryDetail}</small>}
               </Cell>
-              <Cell label="Case">
-                {canOpenCases && row.complaint?.reference_number ? (
+              <Cell label={admin ? "Case" : "Case Reference"}>
+                {canOpenCases && row.complaint_id && row.complaint?.reference_number ? (
                   <Link href={`/dashboard/cases/${row.complaint_id}`} className={styles.caseLink}>{row.complaint.reference_number}</Link>
                 ) : row.complaint?.reference_number ? (
                   <span className={`ref-number ${admin ? styles.caseReference : ""}`} title={admin ? row.complaint.reference_number : undefined}>{row.complaint.reference_number}</span>
@@ -203,7 +208,7 @@ export default function StaffNotificationHistory({
       <header className={styles.pageHeading}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Notifications</h1>
-          <p className="mt-1 text-sm text-foreground-muted">{admin ? "SMS notification history. Times shown in Asia/Manila." : "Notification delivery history."}</p>
+          <p className="mt-1 text-sm text-foreground-muted">{admin ? "SMS notification history. Times shown in Asia/Manila." : "Case notification history. Times shown in Asia/Manila."}</p>
         </div>
         <div className={styles.search}>
           <Icon name="search" className={styles.leadingIcon} />
@@ -219,6 +224,11 @@ export default function StaffNotificationHistory({
           <h2 id="notification-history-title" className="font-display text-lg font-semibold">Notification History</h2>
           {!unavailable && <p className="text-sm text-foreground-muted">{numberFormat.format(filteredCount)} notification{filteredCount === 1 ? "" : "s"}</p>}
         </header>
+        {!admin && !unavailable && totalRecords > 0 && <p className={styles.secretaryNote}>
+          For SMS, Sent indicates a recorded submission or carrier handoff. Handset delivery is unconfirmed.
+          Pending reflects the last recorded state. Recipient contact shows the masked current account number, which may differ from the original destination.
+          {counts.unverified > 0 && ` ${numberFormat.format(counts.unverified)} matching records have unverified status.`}
+        </p>}
         {loading && <p role="status" className={styles.historyState}>Loading notifications…</p>}
         {error && <div role="alert" className={`${styles.historyState} text-danger`}>{error}
           {onRetry && <button type="button" onClick={onRetry} className="admin-button admin-button-secondary ms-3">Retry</button>}

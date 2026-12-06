@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
+import { formatHearingNotificationDate } from "../lib/notificationDate.js";
 
 const mockSelect = vi.fn();
 
@@ -53,7 +54,7 @@ describe("GET /notifications", () => {
       order: () => Promise.resolve({ data: [{ id: "n1" }, { id: "n2" }], error: null }),
     });
 
-    const res = await request(buildTestApp({ id: "sec-1", role: "secretary" })).get("/notifications");
+    const res = await request(buildTestApp({ id: "pb-1", role: "punong" })).get("/notifications");
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
@@ -88,4 +89,83 @@ describe("GET /notifications", () => {
     });
     expect(JSON.stringify(res.body)).not.toMatch(/Private|09171234567|email@fixture|secret\(\)/);
   });
+});
+
+describe("Secretary notification monitoring", () => {
+  const secretary = buildTestApp({ role: "secretary" });
+  const base = {
+    id: "message-1", channel: "SMS", complaint_id: "case-1",
+    complaint: { reference_number: "REF-1", title: "private case title" },
+    message: "<b>Same reminder</b> +639171234567 email@fixture.test API key=private-key Bearer private-token",
+    recipient_id: "private-recipient-id",
+    recipient: { role: "respondent", phone_number: "09171234567", full_name: "private name" },
+    provider_error: "private provider error",
+  };
+  let query;
+
+  beforeEach(() => {
+    const data = [
+      { ...base, status: "Submitted" },
+      { ...base, id: "message-2", status: "CarrierSent",
+        recipient: { role: "complainant", phone_number: "09171234568" } },
+      { ...base, id: "failed", status: "Failed" },
+      { ...base, id: "pending", status: "Queued" },
+      { ...base, id: "unverified", status: "Delivered" },
+      { ...base, id: "system", complaint: null, complaint_id: null, status: "Sent" },
+    ];
+    query = {
+      order: vi.fn(() => query),
+      range: vi.fn().mockResolvedValue({ data, error: null }),
+      then: (resolve) => resolve({ data, error: null }),
+    };
+    mockSelect.mockReset().mockReturnValue(query);
+  });
+
+  it("returns privacy-safe case notifications without combining matching message text", async () => {
+    const response = await request(secretary).get("/notifications/secretary?offset=250");
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("complaints!inner"));
+    expect(query.range).toHaveBeenCalledWith(250, 499);
+    expect(query.order.mock.calls.map(([column]) => column)).toEqual(["created_at", "id"]);
+    expect(response.body.entries.map(({ status }) => status)).toEqual(["Sent", "Sent", "Failed", "Pending", "Unverified"]);
+    const [submitted, carrier, failed] = response.body.entries;
+    expect(submitted.message).toBe(carrier.message);
+    expect(submitted.deliveryDetail).toContain("gateway accepted");
+    expect(carrier.deliveryDetail).toContain("handoff to the carrier");
+    expect(failed.deliveryDetail).toContain("specific failure reason was not stored");
+    expect(submitted.maskedContact).toContain("4567");
+    expect(carrier.maskedContact).toContain("4568");
+    expect(response.text).not.toMatch(/private.?|09171234567|email@fixture|"id":"system"|recipient_id/);
+  });
+
+  it("restricts the legacy Secretary endpoint to the same case scope", async () => {
+    const response = await request(secretary).get("/notifications");
+    expect(response.status).toBe(200);
+    expect(response.body.map(({ status }) => status)).toEqual(["Sent", "Sent", "Failed", "Queued", "Unverified"]);
+    expect(response.text).not.toMatch(/private.?|09171234567|"id":"system"/);
+  });
+
+  it("blocks other roles and unsupported writes", async () => {
+    for (const role of ["admin", "punong", "lupon", "complainant", "respondent"]) {
+      expect((await request(buildTestApp({ role })).get("/notifications/secretary")).status).toBe(403);
+    }
+    for (const method of ["post", "patch", "delete"]) {
+      expect((await request(secretary)[method]("/notifications/secretary")).status).toBe(404);
+    }
+  });
+
+  it("handles invalid offsets and reports sanitized API errors", async () => {
+    expect((await request(secretary).get("/notifications/secretary?offset=-1")).status).toBe(400);
+    query.range.mockResolvedValue({ error: { message: "internal provider detail" } });
+    const response = await request(secretary).get("/notifications/secretary");
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ error: "Could not load notifications." });
+  });
+});
+
+it("formats new hearing message times in Asia/Manila across midnight", () => {
+  const formatted = formatHearingNotificationDate("2026-12-04T16:05:00Z");
+  expect(formatted).toMatch(/Dec 5, 2026.*12:05\s*AM/i);
+  expect(formatted).not.toContain("T16:05");
 });

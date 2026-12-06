@@ -6,8 +6,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
-import StaffNotificationHistory from "./StaffNotificationHistory";
-import AdminNotifications from "./AdminNotifications";
+import NotificationMonitoring from "./NotificationMonitoring";
 
 const STATUS_COLOR = {
   Sent: "text-accent",
@@ -67,7 +66,11 @@ function formatNotificationDate(dateStr) {
 
 export default function NotificationsPage() {
   const profile = useCurrentProfile();
-  return profile?.role === "admin" ? <AdminNotifications /> : <RoleNotifications profile={profile} />;
+  if (!profile) return <p role="status">Loading notifications&hellip;</p>;
+  if (["admin", "secretary"].includes(profile.role)) {
+    return <NotificationMonitoring key={profile.role} secretary={profile.role === "secretary"} />;
+  }
+  return <RoleNotifications profile={profile} />;
 }
 
 function RoleNotifications({ profile }) {
@@ -116,12 +119,6 @@ function RoleNotifications({ profile }) {
   useEffect(() => {
     setPage(1);
   }, [query, filters, pageSize]);
-
-  const total = notifications.length;
-  const sent = notifications.filter((n) => n.status === "Sent").length;
-  const pending = notifications.filter((n) => n.status === "Queued").length;
-  const failed = notifications.filter((n) => n.status === "Failed").length;
-  const sentPct = total > 0 ? Math.round((sent / total) * 100) : 0;
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -177,36 +174,6 @@ function RoleNotifications({ profile }) {
 
     return { recentNotifs: recent, earlierNotifs: earlier };
   }, [isCitizen, notifications]);
-
-  if (["admin", "secretary"].includes(profile?.role)) {
-    return (
-      <StaffNotificationHistory
-        canOpenCases={profile.role !== "admin"}
-        query={query}
-        onQueryChange={setQuery}
-        filters={filters}
-        setFilters={setFilters}
-        channels={channels}
-        cases={cases}
-        counts={{ total, sent, pending, failed, sentPct }}
-        loading={loading}
-        error={error}
-        rows={pageRows}
-        filteredCount={filtered.length}
-        pageStart={pageStart}
-        pageEnd={pageEnd}
-        currentPage={currentPage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        pageSizeOptions={PAGE_SIZE_OPTIONS}
-        onPageSizeChange={setPageSize}
-        onPrevious={() => setPage((p) => Math.max(1, p - 1))}
-        onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
-        onReset={resetFilters}
-        onExport={exportCsv}
-      />
-    );
-  }
 
   if (loading) {
     return (

@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { requireCaseAccess } from "../middleware/caseAccess.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { notify } from "../lib/notify.js";
+import { formatHearingNotificationDate } from "../lib/notificationDate.js";
 import { logAudit } from "../lib/auditLog.js";
 import { isPangkatHearing, latestFormation, luponScheduleTypes, UUID, validCalendarDate } from "../lib/luponCaseRules.js";
 
@@ -78,20 +79,7 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, as
       .single();
 
     if (complaint) {
-      let formattedDate = scheduledAt;
-      try {
-        formattedDate = new Date(scheduledAt).toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-          timeZone: "Asia/Manila",
-        });
-      } catch (e) {
-        /* fallback to raw */
-      }
+      const formattedDate = formatHearingNotificationDate(data.scheduled_at || scheduledAt);
       const message = `A ${type} is scheduled for ${formattedDate} at ${venue} (case ${complaint.reference_number}).`;
       notify({ recipientId: complaint.complainant_id, complaintId: req.params.complaintId, message });
       notify({ recipientId: complaint.respondent_id, complaintId: req.params.complaintId, message });

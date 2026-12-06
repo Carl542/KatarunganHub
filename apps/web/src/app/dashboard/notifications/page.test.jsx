@@ -13,13 +13,13 @@ afterEach(() => {
 });
 
 it("lets a Secretary browse, filter, and export notification history without management controls", async () => {
-  apiFetch.mockResolvedValue([
+  apiFetch.mockResolvedValue({ entries: [
     ...Array.from({ length: 11 }, (_, id) => ({
       id, status: "Sent", channel: "SMS", message: "Hearing reminder", created_at: "2026-11-30T00:00:00Z",
       complaint_id: "case-1", complaint: { reference_number: "REF-001" },
     })),
     { id: 11, status: "Failed", channel: "Email", message: "Delivery failure", created_at: "2026-11-30T00:01:00Z" },
-  ]);
+  ], nextOffset: null });
   const createObjectURL = vi.fn(() => "blob:notification-export");
   vi.stubGlobal("URL", class extends URL {
     static createObjectURL = createObjectURL;
@@ -29,7 +29,7 @@ it("lets a Secretary browse, filter, and export notification history without man
 
   render(<NotificationsPage />);
   const table = await screen.findByRole("table", { name: "Notification delivery history" });
-  expect(within(table).getAllByRole("columnheader")).toHaveLength(5);
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(6);
   expect(within(table).getAllByText("Hearing reminder")).toHaveLength(10);
   expect(within(table).getAllByRole("link", { name: "REF-001" })[0].getAttribute("href")).toBe("/dashboard/cases/case-1");
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -37,7 +37,7 @@ it("lets a Secretary browse, filter, and export notification history without man
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "failure" } });
   expect(screen.getByText("1 notification")).toBeTruthy();
   expect(within(table).getByText("Delivery failure")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   expect(createObjectURL).toHaveBeenCalledOnce();
   expect(download).toHaveBeenCalledOnce();
   expect(download.mock.instances[0].download).toMatch(/^notifications-.*\.csv$/);
@@ -46,5 +46,5 @@ it("lets a Secretary browse, filter, and export notification history without man
   expect(within(table).getByText("Delivery failure")).toBeTruthy();
   expect(within(table).queryByText("Hearing reminder")).toBeNull();
   expect(screen.queryByRole("button", { name: /configure|test sms|delete|resend/i })).toBeNull();
-  expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/notifications");
+  expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/notifications/secretary?offset=0", { signal: expect.any(AbortSignal) });
 });

@@ -23,38 +23,80 @@ function maskedContact(phone) {
   return digits?.length >= 7 ? `•••• ${digits.slice(-4)}` : null;
 }
 
-router.get("/admin", requireAuth, requireRole("admin"), async (req, res) => {
+const monitoringFields = "id, message, channel, status, created_at, complaint_id";
+const recipientFields = "recipient:profiles!recipient_id(role,phone_number)";
+
+function secretaryMessage(message) {
+  return safeMessage(message)
+    .replace(/\b(?:Bearer\s+|(?:api[ _-]?key|access[ _-]?token|refresh[ _-]?token|secret|credential)\s*[:=]\s*)[^\s,;]+/gi, "[credential hidden]")
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, "[credential hidden]");
+}
+
+function monitoringEntry(row, secretary = false) {
+  const isSms = row.channel?.trim().toLowerCase() === "sms";
+  const evidence = describeSmsStatus(row.status);
+  const delivery = !secretary || isSms ? evidence : {
+    status: evidence.status,
+    deliveryDetail: "No delivery confirmation was recorded for this channel.",
+  };
+  return {
+    id: row.id,
+    message: secretary ? secretaryMessage(row.message) : safeMessage(row.message),
+    channel: !secretary || isSms ? "SMS" : row.channel,
+    ...delivery,
+    created_at: row.created_at,
+    complaint_id: row.complaint_id,
+    complaint: row.complaint ? { reference_number: row.complaint.reference_number } : null,
+    recipientRole: row.recipient?.role ?? null,
+    maskedContact: maskedContact(row.recipient?.phone_number),
+  };
+}
+
+async function monitoring(req, res) {
   res.set("Cache-Control", "no-store");
   const offset = Number(req.query.offset ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > Number.MAX_SAFE_INTEGER - batchSize) {
     return res.status(400).json({ error: "Invalid notification offset." });
   }
 
-  const { data, error } = await getSupabaseClient()
-    .from("notifications")
-    .select("id, message, status, created_at, complaint_id, complaint:complaints(reference_number), recipient:profiles!recipient_id(role,phone_number)")
-    .ilike("channel", "sms")
+  const secretary = req.user.role === "secretary";
+  // Secretary case access covers existing cases. Exclude unlinked and orphaned
+  // notifications, including any system-wide or test messages.
+  const caseJoin = secretary ? "complaints!inner" : "complaints";
+  let query = getSupabaseClient().from("notifications")
+    .select(`${monitoringFields}, complaint:${caseJoin}(reference_number), ${recipientFields}`);
+  if (!secretary) query = query.ilike("channel", "sms");
+
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(offset, offset + batchSize - 1);
   if (error) return res.status(500).json({ error: "Could not load notifications." });
 
-  const entries = data.map((row) => ({
-    id: row.id,
-    message: safeMessage(row.message),
-    channel: "SMS",
-    ...describeSmsStatus(row.status),
-    created_at: row.created_at,
-    complaint_id: row.complaint_id,
-    complaint: row.complaint ? { reference_number: row.complaint.reference_number } : null,
-    recipientRole: row.recipient?.role ?? null,
-    maskedContact: maskedContact(row.recipient?.phone_number),
-  }));
-  return res.json({ entries, nextOffset: data.length === batchSize ? offset + batchSize : null });
-});
+  const scoped = secretary ? data.filter((row) => row.complaint_id && row.complaint) : data;
+  return res.json({
+    entries: scoped.map((row) => monitoringEntry(row, secretary)),
+    nextOffset: data.length === batchSize ? offset + batchSize : null,
+  });
+}
+
+router.get("/admin", requireAuth, requireRole("admin"), monitoring);
+router.get("/secretary", requireAuth, requireRole("secretary"), monitoring);
 
 router.get("/", requireAuth, async (req, res) => {
   const supabase = getSupabaseClient();
+  if (req.user.role === "secretary") {
+    res.set("Cache-Control", "no-store");
+    const { data, error } = await supabase.from("notifications")
+      .select(`${monitoringFields}, complaint:complaints!inner(reference_number)`)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
+    if (error) return res.status(500).json({ error: "Could not load notifications." });
+    return res.json(data.filter((row) => row.complaint_id && row.complaint).map((row) => {
+      const { id, message, channel, status, created_at, complaint_id, complaint } = monitoringEntry(row, true);
+      return { id, message, channel, status: status === "Pending" ? "Queued" : status, created_at, complaint_id, complaint };
+    }));
+  }
   let query = supabase.from("notifications").select(req.user.role === "admin"
     ? "id, message, channel, status, created_at, complaint_id, complaint:complaints(reference_number)"
     : "*, complaint:complaints(reference_number)");

@@ -31,7 +31,7 @@ function exportCsv(rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function AdminNotifications() {
+export default function NotificationMonitoring({ secretary = false }) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
@@ -41,12 +41,13 @@ export default function AdminNotifications() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const scope = secretary ? "secretary" : "admin";
     async function load() {
       const entries = new Map();
       let offset = 0;
       do {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-        const batch = await apiFetch(`/notifications/admin?offset=${offset}`, { signal });
+        const batch = await apiFetch(`/notifications/${scope}?offset=${offset}`, { signal });
         for (const row of batch.entries) entries.set(row.id, row);
         offset = batch.nextOffset;
       } while (offset !== null && !controller.signal.aborted);
@@ -56,7 +57,7 @@ export default function AdminNotifications() {
       if (!controller.signal.aborted) setResult({ error: "Could not load notifications." });
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, secretary]);
 
   const entries = result?.entries ?? [];
   const cases = [...new Map(entries.filter((row) => row.complaint_id && row.complaint?.reference_number)
@@ -66,8 +67,9 @@ export default function AdminNotifications() {
   const cutoff = days ? calendar.format(new Date(Date.now() - (days - 1) * 86400000)) : null;
   const term = query.trim().toLowerCase();
   const filtered = entries.filter((row) => {
-    const day = cutoff ? calendar.format(new Date(row.created_at)) : null;
-    return (!cutoff || (day >= cutoff && day <= today))
+    const date = new Date(row.created_at);
+    const day = cutoff && row.created_at && Number.isFinite(date.getTime()) ? calendar.format(date) : null;
+    return (!cutoff || (day && day >= cutoff && day <= today))
       && (filters.channel === "all" || row.channel === filters.channel)
       && (filters.status === "all" || row.status === filters.status)
       && (filters.caseId === "all" || row.complaint_id === filters.caseId)
@@ -84,15 +86,19 @@ export default function AdminNotifications() {
   const start = (currentPage - 1) * pageSize;
   const pageEnd = Math.min(start + pageSize, filtered.length);
 
+  const channels = secretary ? [...new Set(entries.map((row) => row.channel).filter(Boolean))].sort() : ["SMS"];
+  const sentPct = counts.total ? Math.round(counts.sent * 100 / counts.total) : 0;
+
   return <StaffNotificationHistory
-    admin
+    admin={!secretary}
+    canOpenCases={secretary}
     query={query}
     onQueryChange={(value) => { setQuery(value); setPage(1); }}
     filters={filters}
     setFilters={(value) => { setFilters(value); setPage(1); }}
-    channels={["SMS"]}
+    channels={channels}
     cases={cases}
-    counts={counts}
+    counts={{ ...counts, sentPct }}
     totalRecords={entries.length}
     loading={!result}
     error={result?.error}

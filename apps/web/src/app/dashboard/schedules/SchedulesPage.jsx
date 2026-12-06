@@ -20,6 +20,7 @@ const HEARING_COLORS = {
   "Follow-up conference": "teal",
 };
 const DAY = 86400000;
+const MANILA_OFFSET = 8 * 60 * 60 * 1000;
 const manilaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" });
 const manilaTime = new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", timeStyle: "short" });
 const dateLabel = new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", dateStyle: "full" });
@@ -65,6 +66,14 @@ function Session({ record }) {
   </article>;
 }
 
+function scheduleDate(value, secretary) {
+  return new Date(value ? secretary ? value + "+08:00" : value : NaN);
+}
+
+function nextManilaMinute(now) {
+  return new Date((Math.floor(now / 60000) + 1) * 60000 + MANILA_OFFSET).toISOString().slice(0, 16);
+}
+
 const emptyForm = { caseId: "", type: "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" };
 
 export default function SchedulesPage() {
@@ -87,10 +96,17 @@ export default function SchedulesPage() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const newScheduleButton = useRef(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const options = cases.filter((record) => record.status !== "Closed" && (!secretary || record.scheduleTypes?.length));
   const selectedCase = options.find(({ id }) => id === form.caseId);
   const allowedTypes = selectedCase ? (secretary ? selectedCase.scheduleTypes : LEGACY_TYPES) : [];
+
+  const date = scheduleDate(form.scheduledAt, secretary);
+  const futureDate = date.getTime() > now;
+  const validVenue = !secretary || (form.venue.trim().length > 0 && form.venue.trim().length <= 180 && !/[\x00-\x1f]/.test(form.venue));
+  const ready = Boolean(canSchedule && !loadingCases && !caseError && allowedTypes.includes(form.type) && futureDate && validVenue);
 
   function loadSchedules() {
     setLoading(true);
@@ -111,28 +127,46 @@ export default function SchedulesPage() {
     loadCases();
   }, []);
 
-  function toggleForm() {
-    if (!showForm) {
-      setForm({ ...emptyForm, scheduledAt: `${new Date(selected).toISOString().slice(0, 10)}T09:00` });
-      setFormError("");
-    }
-    setShowForm(!showForm);
+  useEffect(() => {
+    if (!showForm) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [showForm]);
+
+  function openForm() {
+    if (showForm) return;
+    const currentTime = Date.now();
+    const suggestedTime = `${new Date(selected).toISOString().slice(0, 10)}T09:00`;
+    setNow(currentTime);
+    setForm({ ...emptyForm, scheduledAt: scheduleDate(suggestedTime, secretary).getTime() > currentTime ? suggestedTime : "" });
+    setFormError("");
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    newScheduleButton.current?.focus();
   }
 
   async function save(event) {
     event.preventDefault();
-    if (inFlight.current || !canSchedule || !allowedTypes.includes(form.type)) return;
+    if (inFlight.current || !ready) return;
+    if (date.getTime() <= Date.now()) {
+      setNow(Date.now());
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     setFormError("");
     try {
       const { caseId, scheduledAt, ...fields } = form;
-      const date = new Date(secretary ? scheduledAt + "+08:00" : scheduledAt);
       await apiFetch(`/complaints/${caseId}/schedules`, {
         method: "POST", body: JSON.stringify({ ...fields, scheduledAt: date.toISOString() }),
       });
       setSelected(calendarDay(date));
-      setShowForm(false);
+      if (typeFilter && typeFilter !== form.type) setTypeFilter("");
+      if (statusFilter && statusFilter !== "Scheduled") setStatusFilter("");
+      closeForm();
       loadSchedules();
       loadCases();
     } catch (failure) {
@@ -173,9 +207,10 @@ export default function SchedulesPage() {
   return <div className={styles.page}>
     <header className={styles.header}>
       <div><h1>Mediation &amp; Hearing Schedule</h1><p>Review hearing schedules in Asia/Manila time.</p></div>
-      {canSchedule && <button type="button" className="admin-button admin-button-primary" onClick={toggleForm}
-        aria-expanded={showForm} disabled={saving}>
-        {!showForm && <Icon name="plus" />}{showForm ? "Cancel" : "New Schedule"}
+      {canSchedule && <button type="button" className="admin-button admin-button-primary" onClick={openForm}
+        ref={newScheduleButton} aria-expanded={showForm} aria-controls={showForm ? "new-schedule-form" : undefined}
+        aria-disabled={showForm || undefined}>
+        <Icon name="plus" />New Schedule
       </button>}
     </header>
 
@@ -186,10 +221,13 @@ export default function SchedulesPage() {
       </div>)}
     </div>
 
-    {showForm && canSchedule && <form className={`admin-panel ${styles.form}`} onSubmit={save} aria-labelledby="new-schedule-heading">
+    {showForm && canSchedule && <form className={`admin-panel ${styles.form}`} id="new-schedule-form" onSubmit={save} aria-labelledby="new-schedule-heading" aria-describedby={secretary ? "schedule-eligibility" : undefined}>
       <h2 id="new-schedule-heading">New Schedule</h2>
+      {secretary && <p id="schedule-eligibility" className={styles.formHelp}>
+        Choose an eligible Lupon case. Hearing types depend on its current workflow stage.
+      </p>}
       <div className={styles.formFields}>
-        <label>Select Case
+        <label><span>Select Case <span className={styles.required} aria-hidden="true">*</span></span>
           <select required value={form.caseId} disabled={saving || loadingCases || Boolean(caseError)}
             onChange={(event) => {
               const caseId = event.target.value;
@@ -200,29 +238,37 @@ export default function SchedulesPage() {
             {options.map((record) => <option key={record.id} value={record.id}>{record.reference_number} {"\u2014"} {record.title}</option>)}
           </select>
         </label>
-        <label>Hearing Type
+        <label><span>Hearing Type <span className={styles.required} aria-hidden="true">*</span></span>
           <select required value={allowedTypes.includes(form.type) ? form.type : ""} disabled={!allowedTypes.length || saving}
             onChange={(event) => setForm({ ...form, type: event.target.value, facilitatorId: "" })}>
             {!allowedTypes.length && <option value="">Select a case first</option>}
             {allowedTypes.map((type) => <option key={type}>{type}</option>)}
           </select>
         </label>
-        <label>Date &amp; Time {secretary && "(Asia/Manila)"}
-          <input required type="datetime-local" value={form.scheduledAt} disabled={saving} onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })} />
+        <label><span>Date &amp; Time {secretary && "(Asia/Manila)"} <span className={styles.required} aria-hidden="true">*</span></span>
+          <input required type="datetime-local" value={form.scheduledAt} disabled={saving}
+            min={secretary ? nextManilaMinute(now) : undefined}
+            aria-invalid={Boolean(form.scheduledAt && !futureDate)}
+            aria-describedby={form.scheduledAt && !futureDate ? "schedule-time-error" : undefined}
+            onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })} />
+          {form.scheduledAt && !futureDate && <span id="schedule-time-error" className="text-danger">Choose a future date and time.</span>}
         </label>
-        <label>Venue<input required={secretary} value={form.venue} disabled={saving} onChange={(event) => setForm({ ...form, venue: event.target.value })} /></label>
+        <label><span>Venue {secretary && <span className={styles.required} aria-hidden="true">*</span>}</span><input required={secretary} maxLength={secretary ? 180 : undefined} value={form.venue} disabled={saving} onChange={(event) => setForm({ ...form, venue: event.target.value })} /></label>
         <label>Facilitator (optional)
           <UserPicker roles={form.type === "Punong Barangay mediation" && secretary ? ["punong"] : STAFF_ROLES}
-            value={form.facilitatorId} onChange={(id) => setForm({ ...form, facilitatorId: id })} placeholder="Select facilitator" />
+            disabled={!allowedTypes.length || saving} value={form.facilitatorId} onChange={(id) => setForm({ ...form, facilitatorId: id })} placeholder="Select facilitator" />
         </label>
       </div>
       {loadingCases && <p role="status">Loading eligible cases...</p>}
       {caseError && <div><p role="alert">{caseError}</p><button type="button" className="admin-button admin-button-secondary" onClick={loadCases}>Retry loading cases</button></div>}
       {!loadingCases && !caseError && !options.length && <p>No cases are currently eligible for scheduling.</p>}
       {formError && <p role="alert" className="text-danger">{formError}</p>}
-      <button type="submit" className="admin-button admin-button-primary justify-self-end" disabled={saving || loadingCases || !allowedTypes.includes(form.type)}>
-        {saving ? "Saving..." : "Save Schedule"}
-      </button>
+      <div className={styles.formActions}>
+        <button type="button" className="admin-button admin-button-secondary" onClick={closeForm} disabled={saving}>Cancel</button>
+        <button type="submit" className="admin-button admin-button-primary" disabled={saving || !ready}>
+          {saving ? "Saving..." : "Save Schedule"}
+        </button>
+      </div>
     </form>}
 
     {loading ? <p role="status" className={`admin-panel ${styles.message}`}>Loading schedules...</p>

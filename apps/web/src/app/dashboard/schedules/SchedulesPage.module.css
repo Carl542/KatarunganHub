@@ -63,3 +63,8 @@
 @container (min-width:36rem) { .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @container (min-width:64rem) { .calendarLayout { grid-template-columns:minmax(0,2fr) minmax(0,1fr); } }
 @container (max-width:26rem) { .formFields { grid-template-columns:minmax(0,1fr); } }
+
+.formFields :is(select,input) { width:100%; min-height:2.75rem; padding:6px 10px; box-sizing:border-box; }
+.formHelp { margin:0; color:var(--color-foreground-muted); font-size:.875rem; }
+.required { color:var(--color-danger); }
+.formActions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }

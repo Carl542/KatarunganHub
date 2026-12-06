@@ -34,6 +34,11 @@ const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", H
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
 const PRIMARY_BLUE = "#0038a8";
 const COMPLAINANT_GOLD = "#b18a25";
+const SECRETARY_BAR_COLORS = {
+  byCategory: "#0038A8",
+  byLupon: "#0D2554",
+  byProponent: "#B58B28",
+};
 const AXIS_LINE = { stroke: "#94a3b8" };
 const CATEGORY_TICK = { fontSize: 13, fill: "#334155" };
 const AXIS_TICK = { fontSize: 13, fill: "#64748b" };
@@ -372,11 +377,11 @@ export function ReportCharts({ summary, secretary = false, admin = false }) {
         <CasesByType data={summary.byType} secretary={secretary} />
         {secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />}
         {secretary
-          ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." barColor={PRIMARY_BLUE} />
+          ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." barColor={SECRETARY_BAR_COLORS.byCategory} />
           : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} admin={admin} />}
         {!secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={admin} />}
-        <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Distinct Lupon cases per member recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={PRIMARY_BLUE} />
-        {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by linked complainant account." : undefined} data={summary.byProponent} empty="No data for this range." barColor={secretary ? PRIMARY_BLUE : COMPLAINANT_GOLD} />}
+        <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Distinct Lupon cases per member recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={secretary ? SECRETARY_BAR_COLORS.byLupon : PRIMARY_BLUE} />
+        {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by linked complainant account." : undefined} data={summary.byProponent} empty="No data for this range." barColor={secretary ? SECRETARY_BAR_COLORS.byProponent : COMPLAINANT_GOLD} />}
       </div>
     </div>
   );
@@ -408,7 +413,7 @@ function SecretaryPrintBreakdowns({ summary }) {
               <li key={name}>
                 <span>{name}</span>
                 <span aria-hidden="true" className={printStyles.track}>
-                  <span style={{ width: `${count / max * 100}%`, backgroundColor: (key === "byStatus" ? ADMIN_STATUS_COLORS[name] : key === "byPriority" ? PRIORITY_COLORS[name] : null) || PRIMARY_BLUE }} />
+                  <span style={{ width: `${count / max * 100}%`, backgroundColor: (key === "byStatus" ? ADMIN_STATUS_COLORS[name] : key === "byPriority" ? PRIORITY_COLORS[name] : SECRETARY_BAR_COLORS[key]) || PRIMARY_BLUE }} />
                 </span>
                 <strong>{numberFormat.format(count)}</strong>
               </li>

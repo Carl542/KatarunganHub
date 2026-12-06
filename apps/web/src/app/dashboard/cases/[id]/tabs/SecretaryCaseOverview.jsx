@@ -1,4 +1,5 @@
 import Icon from "@/components/Icon";
+import { normalizeNonLuponHistoryStage } from "@/lib/nonLuponDisplay";
 import { manilaDateTime } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
 
@@ -14,7 +15,9 @@ export default function SecretaryCaseOverview({ caseData, stage }) {
     ["Current Stage", stage],
   ];
   const latestReferral = caseData.type === "Non-Lupon" ? (caseData.status_logs || [])
-    .filter(({ next_stage, outcome }) => next_stage === "Referred" || outcome === "Referred to another office" || outcome === "Referred To Court")
+    .filter(({ previous_stage, next_stage, outcome }) => (normalizeNonLuponHistoryStage(next_stage) === "Referred"
+      && normalizeNonLuponHistoryStage(previous_stage) !== "Referred")
+      || outcome === "Referred to another office" || normalizeNonLuponHistoryStage(outcome) === "Referred")
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] : null;
   const parties = [
     ["Complainant", caseData.complainant?.full_name],

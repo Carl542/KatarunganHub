@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
-import { NON_LUPON_DISPLAY_STEPS, NON_LUPON_STAGES } from "@/lib/nonLuponDisplay";
+import { NON_LUPON_DISPLAY_STEPS, NON_LUPON_STAGES, normalizeNonLuponHistoryStage } from "@/lib/nonLuponDisplay";
 import { LUPON_DISPLAY_STEPS, LUPON_STAGES } from "@/lib/workflowDisplay";
 import { manilaDateTime } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
@@ -25,7 +25,14 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
   const stages = nonLupon ? NON_LUPON_STAGES : LUPON_STAGES;
   const displaySteps = nonLupon ? NON_LUPON_DISPLAY_STEPS : LUPON_DISPLAY_STEPS;
   const logs = [...(caseData.status_logs || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  const entered = logs.find(({ previous_stage, next_stage }) => next_stage === stage && previous_stage !== next_stage);
+  const stageHistory = nonLupon ? logs.map((log) => ({
+    ...log,
+    previous_stage: normalizeNonLuponHistoryStage(log.previous_stage),
+    next_stage: normalizeNonLuponHistoryStage(log.next_stage),
+  })) : logs;
+  const transitions = nonLupon ? stageHistory.filter(({ previous_stage, next_stage }) =>
+    stages.includes(next_stage) && previous_stage !== next_stage) : stageHistory;
+  const entered = transitions.find(({ previous_stage, next_stage }) => next_stage === stage && previous_stage !== next_stage);
   const intake = stage === stages[0];
   const choices = workflow?.outcomes || [];
   const [outcome, setOutcome] = useState("");
@@ -62,7 +69,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
       <h2 className={styles.workflowHeading}>Case Workflow</h2>
       <ol className={nonLupon ? `${styles.steps} ${styles.nonLuponSteps}` : styles.steps}>
         {displaySteps.map((step, index) => {
-          const state = stepState(step, stage, logs, stages, !nonLupon || stage === "Closed");
+          const state = stepState(step, stage, transitions, stages, !nonLupon || stage === "Closed");
           return <li key={step.label} data-state={state} aria-current={state === "Current" ? "step" : undefined}>
             <span className={styles.stepNumber}>{index + 1}</span>
             <div><strong>{step.label}</strong><span className={styles.stepState}>{state}</span></div>
@@ -87,8 +94,10 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
           {logs.length ? <ul className={styles.history}>
             {logs.map((log, index) => <li key={`${log.created_at}-${index}`}>
               <strong>{log.outcome || "Outcome not recorded"}</strong>
-              {log.next_stage && <p>{log.next_stage}</p>}
-              <p className={styles.workflowLabel}>{manilaDateTime(log.created_at)} ? {log.actor?.full_name || "Actor not recorded"}</p>
+              {log.next_stage && <p>
+                {nonLupon && log.previous_stage && <>{log.previous_stage} {"→"} </>}{log.next_stage}
+              </p>}
+              <p className={styles.workflowLabel}>{manilaDateTime(log.created_at)} {"·"} {log.actor?.full_name || "Actor not recorded"}</p>
               {log.notes && <p className={styles.narrative}>{log.notes}</p>}
             </li>)}
           </ul> : <p className={styles.workflowEmpty}>No transitions recorded.</p>}
@@ -109,7 +118,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
           <label>Transition Notes<textarea maxLength={4000} rows={3} value={notes} disabled={saving} onChange={(event) => setNotes(event.target.value)} /></label>
           {error && <p role="alert" className="text-danger">{error}</p>}
           <button disabled={!canSubmit} className={`admin-button admin-button-primary ${styles.recordTransition}`} type="submit">
-            {saving ? "Recording?" : "Record Transition"}
+            {saving ? "Recording…" : "Record Transition"}
           </button>
         </form> : <p className={styles.workflowEmpty}>No transitions are available for this case.</p>}
       </section>

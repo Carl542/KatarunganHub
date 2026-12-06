@@ -10,13 +10,14 @@ import PangkatTab from "./tabs/PangkatTab";
 import AttendanceTab from "./tabs/AttendanceTab";
 import DocumentsTab from "./tabs/DocumentsTab";
 import WorkflowTab from "./tabs/WorkflowTab";
-import SecretaryLuponOverview from "./tabs/SecretaryLuponOverview";
-import SecretaryLuponWorkflow from "./tabs/SecretaryLuponWorkflow";
+import SecretaryCaseOverview from "./tabs/SecretaryCaseOverview";
+import SecretaryCaseWorkflow from "./tabs/SecretaryCaseWorkflow";
 import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import styles from "./SecretaryCaseDetails.module.css";
 
+const NON_LUPON_TABS = ["Overview", "Workflow", "Schedules", "Attendance", "Documents"];
 const TABS = ["Overview", "Workflow", "Schedules", "Pangkat", "Attendance", "Documents"];
 
 export default function CaseDetailsPage({ params }) {
@@ -29,7 +30,7 @@ export default function CaseDetailsPage({ params }) {
   const [caseData, setCaseData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState(validInitialTab);
+  const [selectedTab, setTab] = useState(validInitialTab);
   const [historyWarning, setHistoryWarning] = useState("");
 
   function load() {
@@ -76,20 +77,23 @@ export default function CaseDetailsPage({ params }) {
   const hasWorkflow = caseData.type === "Lupon" || caseData.type === "Non-Lupon";
   const isCaseParty = ["complainant", "respondent"].includes(profile?.role);
   const secretary = profile?.role === "secretary";
-  const refined = secretary && caseData.type === "Lupon";
+  const nonLupon = secretary && caseData.type === "Non-Lupon";
+  const refined = nonLupon || (secretary && caseData.type === "Lupon");
+  const tabs = nonLupon ? NON_LUPON_TABS : TABS;
+  const tab = tabs.includes(selectedTab) ? selectedTab : "Overview";
   const returnTo = searchParams?.get("returnTo");
   const backHref = isCaseParty ? "/dashboard/my-cases"
     : secretary && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
   const backLabel = isCaseParty ? "Back to My Cases" : "Back to Cases";
-  const stage = caseData.secretaryWorkflow?.stage || caseData.workflow_stage;
+  const stage = caseData.secretaryWorkflow ? caseData.secretaryWorkflow.stage : caseData.workflow_stage;
 
   function tabKeys(event) {
     const steps = { ArrowLeft: -1, ArrowRight: 1 };
-    const index = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1
-      : Object.hasOwn(steps, event.key) ? (TABS.indexOf(tab) + steps[event.key] + TABS.length) % TABS.length : null;
+    const index = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : Object.hasOwn(steps, event.key) ? (tabs.indexOf(tab) + steps[event.key] + tabs.length) % tabs.length : null;
     if (index === null) return;
     event.preventDefault();
-    setTab(TABS[index]);
+    setTab(tabs[index]);
     event.currentTarget.querySelectorAll("button")[index]?.focus();
   }
 
@@ -114,7 +118,7 @@ export default function CaseDetailsPage({ params }) {
         <div className="flex flex-wrap items-center gap-2">
           {canAccessDashboardRoute(profile?.role, "/dashboard/cases/[id]/print") && (
             <Link
-              href={`/dashboard/cases/${id}/print`}
+              href={`/dashboard/cases/${id}/print${nonLupon ? "?type=Case%20Summary" : ""}`}
               target="_blank"
               className={refined ? "admin-button admin-button-secondary" : "border border-slate-300 rounded-md px-3.5 py-2 flex items-center gap-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs"}
             >
@@ -135,7 +139,7 @@ export default function CaseDetailsPage({ params }) {
       {/* Tabs Navigation */}
       <div className={refined ? styles.tabs : "flex items-center gap-2 border-b border-slate-200"}
         role={refined ? "tablist" : undefined} aria-label={refined ? "Case Details" : undefined} onKeyDown={refined ? tabKeys : undefined}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             id={refined ? `case-tab-${t}` : undefined}
@@ -158,7 +162,7 @@ export default function CaseDetailsPage({ params }) {
       {historyWarning && <p role="alert" className="text-danger">{historyWarning}</p>}
       <div id={refined ? "active-case-panel" : undefined} role={refined ? "tabpanel" : undefined}
         aria-labelledby={refined ? `case-tab-${tab}` : undefined} className={refined ? styles.panel : undefined}>
-      {tab === "Overview" && (refined ? <SecretaryLuponOverview caseData={caseData} stage={stage} /> : (
+      {tab === "Overview" && (refined ? <SecretaryCaseOverview caseData={caseData} stage={stage} /> : (
         <div className="bg-white rounded-lg border border-slate-200 p-6 max-w-3xl flex flex-col gap-5 shadow-xs">
           <div>
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-1.5">Narrative</h2>
@@ -176,12 +180,12 @@ export default function CaseDetailsPage({ params }) {
       ))}
 
       {tab === "Workflow" && hasWorkflow && (refined
-        ? <SecretaryLuponWorkflow caseData={caseData} stage={stage} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
+        ? <SecretaryCaseWorkflow caseData={caseData} stage={stage} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
-      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
+      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
       {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
-      {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
-      {tab === "Documents" && <DocumentsTab caseId={id} refined={refined} />}
+      {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
+      {tab === "Documents" && <DocumentsTab caseId={id} nonLupon={nonLupon} refined={refined} />}
       </div>
     </div>
   );

@@ -18,8 +18,16 @@ const NEXT_STAGE_BY_OUTCOME = {
 
 const ACTORS = ["secretary"];
 
+export function resolveStage({ workflow_stage: recorded, status }) {
+  if (status === "Closed") return "Closed";
+  if (STAGES.includes(recorded)) return recorded;
+  if (typeof recorded === "string" && recorded.trim().toLowerCase() === "referred to court") return "Referred";
+  if (!recorded?.trim()) return status?.trim().toLowerCase() === "referred to court" ? "Referred" : STAGES[0];
+  return null;
+}
+
 export function getAllowedOutcomes(stage) {
-  return OUTCOMES_BY_STAGE[stage] || [];
+  return Object.hasOwn(OUTCOMES_BY_STAGE, stage) ? OUTCOMES_BY_STAGE[stage] : [];
 }
 
 export function getNextStage(stage, outcome) {
@@ -27,5 +35,5 @@ export function getNextStage(stage, outcome) {
 }
 
 export function canActOnStage(stage, role) {
-  return stage !== "Closed" && ACTORS.includes(role);
+  return getAllowedOutcomes(stage).length > 0 && ACTORS.includes(role);
 }

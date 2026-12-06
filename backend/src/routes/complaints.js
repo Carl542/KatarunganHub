@@ -170,12 +170,14 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
   const isStaff = ["punong", "secretary", "lupon"].includes(req.user.role);
   if (!isStaff && !isParty) return res.status(403).json({ error: "Forbidden" });
 
-  if (req.user.role === "secretary" && data.type === "Lupon") {
-    const stage = data.workflow_stage || luponWorkflow.STAGES[0];
-    const outcomes = data.status !== "Closed" && luponWorkflow.canActOnStage(stage, req.user.role)
-      ? luponWorkflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: luponWorkflow.getNextStage(stage, outcome) }))
+  if (req.user.role === "secretary" && ["Lupon", "Non-Lupon"].includes(data.type)) {
+    const workflow = workflowModuleFor(data.type);
+    const lupon = data.type === "Lupon";
+    const stage = lupon ? data.workflow_stage || workflow.STAGES[0] : nonLuponWorkflow.resolveStage(data);
+    const outcomes = data.status !== "Closed" && workflow.canActOnStage(stage, req.user.role)
+      ? workflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: workflow.getNextStage(stage, outcome) }))
       : [];
-    return res.json({ ...data, secretaryWorkflow: { stage, outcomes, scheduleTypes: luponScheduleTypes(data) } });
+    return res.json({ ...data, secretaryWorkflow: { stage, outcomes, scheduleTypes: lupon ? luponScheduleTypes(data) : [] } });
   }
   res.json(data);
 });
@@ -233,8 +235,9 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
   if (fetchError || !existing) return res.status(404).json({ error: "Case not found" });
 
   const workflow = workflowModuleFor(existing.type);
-  const currentStage = existing.workflow_stage || workflow.STAGES[0];
-  if (existing.type === "Lupon" && existing.status === "Closed") return res.status(409).json({ error: "This case is closed." });
+  const classified = ["Lupon", "Non-Lupon"].includes(existing.type);
+  const currentStage = existing.type === "Non-Lupon" ? nonLuponWorkflow.resolveStage(existing) : existing.workflow_stage || workflow.STAGES[0];
+  if (classified && existing.status === "Closed") return res.status(409).json({ error: "This case is closed." });
 
   if (!workflow.canActOnStage(currentStage, req.user.role)) {
     return res.status(403).json({ error: `${req.user.role} cannot act on stage "${currentStage}"` });
@@ -245,13 +248,15 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
   }
 
   const nextStage = workflow.getNextStage(currentStage, outcome);
-  if (existing.type === "Lupon") {
+  if (classified) {
     if (expectedStage !== undefined && expectedStage !== currentStage) {
       return res.status(409).json({ error: "The case stage changed. Reload the case before recording a transition." });
     }
     if (notes != null && (typeof notes !== "string" || notes.length > 4000)) {
       return res.status(400).json({ error: "Use at most 4,000 characters for transition notes." });
     }
+  }
+  if (existing.type === "Lupon") {
     try {
       const issue = await luponTransitionIssue(supabase, req.params.id, currentStage, outcome);
       if (issue) return res.status(409).json({ error: issue });
@@ -277,11 +282,11 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
       status: newStatus,
     })
     .eq("id", req.params.id);
-  if (existing.type === "Lupon") {
+  if (classified) {
     update = existing.workflow_stage ? update.eq("workflow_stage", existing.workflow_stage) : update.is("workflow_stage", null);
     update = update.neq("status", "Closed");
   }
-  const { data, error } = existing.type === "Lupon" ? await update.select().maybeSingle() : await update.select().single();
+  const { data, error } = classified ? await update.select().maybeSingle() : await update.select().single();
 
   if (error) return res.status(500).json({ error: error.message });
   if (!data) return res.status(409).json({ error: "The case stage changed. Reload the case before recording a transition." });
@@ -296,7 +301,7 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
   });
 
   if (historyError) console.error("Workflow history insert failed:", historyError.code);
-  res.json(historyError && existing.type === "Lupon" ? { ...data, historyRecorded: false } : data);
+  res.json(historyError && classified ? { ...data, historyRecorded: false } : data);
 
   const message = `Case ${data.reference_number || req.params.id} moved to "${nextStage}" (${outcome}).`;
   notify({ recipientId: data.complainant_id, complaintId: data.id, message });

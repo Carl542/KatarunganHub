@@ -4,7 +4,7 @@ import styles from "../SecretaryCaseDetails.module.css";
 
 const notRecorded = "Not recorded";
 
-export default function SecretaryLuponOverview({ caseData, stage }) {
+export default function SecretaryCaseOverview({ caseData, stage }) {
   const fields = [
     ["Case Reference", caseData.reference_number],
     ["Case Type", caseData.type],
@@ -13,6 +13,9 @@ export default function SecretaryLuponOverview({ caseData, stage }) {
     ["Priority", caseData.priority?.name],
     ["Current Stage", stage],
   ];
+  const latestReferral = caseData.type === "Non-Lupon" ? (caseData.status_logs || [])
+    .filter(({ next_stage, outcome }) => next_stage === "Referred" || outcome === "Referred to another office" || outcome === "Referred To Court")
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] : null;
   const parties = [
     ["Complainant", caseData.complainant?.full_name],
     ["Respondent", caseData.respondent?.full_name],
@@ -50,6 +53,12 @@ export default function SecretaryLuponOverview({ caseData, stage }) {
           <h3>Relief Requested</h3>
           <p className={styles.narrative}>{caseData.relief?.trim() ? caseData.relief : notRecorded}</p>
         </div>
+        {latestReferral && <div className={styles.referralNote}>
+          <h3>Recorded Referral</h3>
+          <p>{latestReferral.outcome || notRecorded}</p>
+          <p>{manilaDateTime(latestReferral.created_at)}</p>
+          {latestReferral.notes && <p className={styles.narrative}>{latestReferral.notes}</p>}
+        </div>}
       </div>
     </section>
   </div>;

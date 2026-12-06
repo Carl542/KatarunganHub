@@ -475,17 +475,16 @@ describe("PATCH /complaints/:id/workflow", () => {
       .send({ outcome: "Assigned to office/department" });
     expect(punongRes.status).toBe(403);
 
-    mockUpdate.mockReturnValue({
-      eq: () => ({
-        select: () => ({
-          single: () =>
-            Promise.resolve({
-              data: { id: "case-1", workflow_stage: "Assigned", status: "Active" },
-              error: null,
-            }),
-        }),
+    const update = {
+      eq: () => update,
+      neq: () => update,
+      select: () => update,
+      maybeSingle: async () => ({
+        data: { id: "case-1", workflow_stage: "Assigned", status: "Active" },
+        error: null,
       }),
-    });
+    };
+    mockUpdate.mockReturnValue(update);
 
     const secretaryRes = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .patch("/complaints/case-1/workflow")
@@ -494,4 +493,31 @@ describe("PATCH /complaints/:id/workflow", () => {
     expect(secretaryRes.status).toBe(200);
     expect(secretaryRes.body.workflow_stage).toBe("Assigned");
   });
+
+  it("resolves legacy court referral to Referred and rejects stale transitions", async () => {
+    mockCurrentStage("Referred To Court", "Non-Lupon");
+    const secretary = buildTestApp({ id: "sec-1", role: "secretary" });
+    const stale = await request(secretary).patch("/complaints/case-1/workflow")
+      .send({ outcome: "Acknowledged, action taken", expectedStage: "Assigned" });
+    expect(stale.status).toBe(409);
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    const chain = {
+      eq: vi.fn(() => chain),
+      neq: () => chain,
+      select: () => chain,
+      maybeSingle: async () => ({
+        data: { id: "case-1", workflow_stage: "Action in Progress", status: "Active" },
+        error: null,
+      }),
+    };
+    mockUpdate.mockReturnValue(chain);
+    const result = await request(secretary).patch("/complaints/case-1/workflow")
+      .send({ outcome: "Acknowledged, action taken", expectedStage: "Referred" });
+    expect(result.status).toBe(200);
+    expect(result.body.workflow_stage).toBe("Action in Progress");
+    expect(chain.eq).toHaveBeenCalledWith("workflow_stage", "Referred To Court");
+    expect(mockLogInsert).toHaveBeenCalledWith(expect.objectContaining({ previous_stage: "Referred", next_stage: "Action in Progress" }));
+  });
+
 });

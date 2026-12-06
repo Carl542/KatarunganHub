@@ -11,12 +11,12 @@ import styles from "../SecretaryCaseDetails.module.css";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function SchedulesTab({ caseId, caseData, stage, refined = false }) {
+export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
   const types = refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
   ];
-  const canManage = STAFF_ROLES.includes(profile?.role) && types.length > 0;
+  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && types.length > 0;
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [schedules, setSchedules] = useState([]);
@@ -90,9 +90,9 @@ export default function SchedulesTab({ caseId, caseData, stage, refined = false 
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
         <h2 className={styles.overviewHeading}>Case Schedules</h2>
-        <p className="text-foreground-muted text-sm">Review scheduled proceedings and add hearings when the workflow allows.</p>
+        <p className="text-foreground-muted text-sm">{historyOnly ? "Review previously recorded schedules for this case." : "Review scheduled proceedings and add hearings when the workflow allows."}</p>
       </header>}
-      {refined && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="schedule-restriction-heading">
+      {refined && !historyOnly && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="schedule-restriction-heading">
         <span aria-hidden="true"><Icon name="lock" /></span>
         <div>
           <h3 id="schedule-restriction-heading">Scheduling unavailable</h3>

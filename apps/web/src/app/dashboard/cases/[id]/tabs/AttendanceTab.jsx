@@ -54,9 +54,9 @@ function AttendanceBadge({ value, refined }) {
   );
 }
 
-export default function AttendanceTab({ caseId, caseData, stage, refined = false }) {
+export default function AttendanceTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
-  const canManage = STAFF_ROLES.includes(profile?.role) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
+  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
   const inFlight = useRef(false);
   const fileInput = useRef(null);
   const [saving, setSaving] = useState(false);
@@ -136,9 +136,9 @@ export default function AttendanceTab({ caseId, caseData, stage, refined = false
   useEffect(() => {
     load();
     loadHearings();
-    loadFormations();
+    if (!historyOnly) loadFormations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [caseId]);
+  }, [caseId, historyOnly]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -261,10 +261,10 @@ export default function AttendanceTab({ caseId, caseData, stage, refined = false
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
         <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>
-        <p className="text-sm text-foreground-muted">Record who attended an eligible hearing and document what took place.</p>
+        <p className="text-sm text-foreground-muted">{historyOnly ? "Review previously recorded attendance and proceedings for this case." : "Record who attended an eligible hearing and document what took place."}</p>
       </header>}
       {refined && loadingHearings && canManage && <p role="status">Checking eligible hearings…</p>}
-      {refined && (!loadingHearings || !canManage) && restriction && <aside className={styles.scheduleRestriction} aria-labelledby="attendance-restriction-heading">
+      {refined && !historyOnly && (!loadingHearings || !canManage) && restriction && <aside className={styles.scheduleRestriction} aria-labelledby="attendance-restriction-heading">
         <span aria-hidden="true"><Icon name="lock" /></span>
         <div>
           <h3 id="attendance-restriction-heading">Recording unavailable</h3>

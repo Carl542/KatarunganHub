@@ -7,13 +7,15 @@ import Icon from "@/components/Icon";
 import { DOCUMENT_TYPES } from "@/lib/documentTypes";
 import styles from "../SecretaryCaseDetails.module.css";
 
+const NON_LUPON_DOCUMENT_TYPES = DOCUMENT_TYPES.filter((type) => ["Complaint", "Disposition record"].includes(type));
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function DocumentsTab({ caseId, refined = false }) {
+export default function DocumentsTab({ caseId, nonLupon = false, refined = false }) {
   const profile = useCurrentProfile();
   const canManage = STAFF_ROLES.includes(profile?.role);
   const [documents, setDocuments] = useState([]);
-  const [type, setType] = useState(DOCUMENT_TYPES[0]);
+  const documentTypes = nonLupon ? NON_LUPON_DOCUMENT_TYPES : DOCUMENT_TYPES;
+  const [type, setType] = useState(documentTypes[0]);
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
   const [historyError, setHistoryError] = useState("");
@@ -138,7 +140,7 @@ export default function DocumentsTab({ caseId, refined = false }) {
           <label className="flex flex-col gap-1 flex-1">
             <span className={refined ? "text-sm font-medium text-foreground-muted" : "text-xs font-medium tracking-wide uppercase text-foreground-muted"}>{refined ? "Document Type" : "Document type"}</span>
             <select disabled={refined && submitting} value={type} onChange={(e) => setType(e.target.value)} className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary">
-              {DOCUMENT_TYPES.map((t) => (
+              {documentTypes.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>

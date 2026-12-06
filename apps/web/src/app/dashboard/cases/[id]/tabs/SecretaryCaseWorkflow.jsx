@@ -2,27 +2,31 @@
 
 import { useRef, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
+import { NON_LUPON_DISPLAY_STEPS, NON_LUPON_STAGES } from "@/lib/nonLuponDisplay";
 import { LUPON_DISPLAY_STEPS, LUPON_STAGES } from "@/lib/workflowDisplay";
 import { manilaDateTime } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
 
-function stepState(step, stage, logs) {
+function stepState(step, stage, logs, stages, canShowSkipped) {
   if (step.stages.includes(stage)) return "Current";
   if (logs.some(({ previous_stage, next_stage }) => step.stages.includes(previous_stage) && next_stage && previous_stage !== next_stage)) {
     return "Completed";
   }
-  const indexes = step.stages.map((item) => LUPON_STAGES.indexOf(item));
-  if (logs.some(({ previous_stage, next_stage }) =>
-    LUPON_STAGES.indexOf(previous_stage) >= 0 && LUPON_STAGES.indexOf(previous_stage) < Math.min(...indexes)
-      && LUPON_STAGES.indexOf(next_stage) > Math.max(...indexes))) return "Not applicable";
-  return LUPON_STAGES.indexOf(stage) > Math.max(...indexes) ? "Not recorded" : "Pending";
+  const indexes = step.stages.map((item) => stages.indexOf(item));
+  if (canShowSkipped && logs.some(({ previous_stage, next_stage }) =>
+    stages.indexOf(previous_stage) >= 0 && stages.indexOf(previous_stage) < Math.min(...indexes)
+      && stages.indexOf(next_stage) > Math.max(...indexes))) return "Not applicable";
+  return stages.indexOf(stage) > Math.max(...indexes) ? "Not recorded" : "Pending";
 }
 
-export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
+export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
   const workflow = caseData.secretaryWorkflow;
+  const nonLupon = caseData.type === "Non-Lupon";
+  const stages = nonLupon ? NON_LUPON_STAGES : LUPON_STAGES;
+  const displaySteps = nonLupon ? NON_LUPON_DISPLAY_STEPS : LUPON_DISPLAY_STEPS;
   const logs = [...(caseData.status_logs || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const entered = logs.find(({ previous_stage, next_stage }) => next_stage === stage && previous_stage !== next_stage);
-  const intake = stage === LUPON_STAGES[0];
+  const intake = stage === stages[0];
   const choices = workflow?.outcomes || [];
   const [outcome, setOutcome] = useState("");
   const [notes, setNotes] = useState("");
@@ -56,9 +60,9 @@ export default function SecretaryLuponWorkflow({ caseData, stage, onUpdated }) {
   return <div className={`${styles.stack} ${styles.workflow}`}>
     <section className={`admin-panel ${styles.card} ${styles.stepper}`}>
       <h2 className={styles.workflowHeading}>Case Workflow</h2>
-      <ol className={styles.steps}>
-        {LUPON_DISPLAY_STEPS.map((step, index) => {
-          const state = stepState(step, stage, logs);
+      <ol className={nonLupon ? `${styles.steps} ${styles.nonLuponSteps}` : styles.steps}>
+        {displaySteps.map((step, index) => {
+          const state = stepState(step, stage, logs, stages, !nonLupon || stage === "Closed");
           return <li key={step.label} data-state={state} aria-current={state === "Current" ? "step" : undefined}>
             <span className={styles.stepNumber}>{index + 1}</span>
             <div><strong>{step.label}</strong><span className={styles.stepState}>{state}</span></div>

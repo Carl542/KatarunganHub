@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { apiFetch } from "@/lib/apiClient";
+import caseDetails from "../cases/[id]/SecretaryCaseDetails.module.css";
 import { notificationDate } from "./StaffNotificationHistory";
 import shared from "./StaffNotificationHistory.module.css";
 import styles from "./LuponNotifications.module.css";
@@ -90,9 +91,9 @@ export default function LuponNotifications() {
           </select>
         </label>
         <div className={styles.actions}>
+          <button type="submit" disabled={disabled} className={`admin-button admin-button-primary ${styles.primary}`}>Apply Filters</button>
           <button type="button" disabled={disabled} className="admin-button admin-button-secondary"
             onClick={() => { setDraft(emptyFilters); setFilters(emptyFilters); setPage(1); }}>Reset Filters</button>
-          <button disabled={disabled} className={`admin-button admin-button-primary ${styles.primary}`}>Apply Filters</button>
         </div>
       </form>
     </section>
@@ -109,7 +110,15 @@ export default function LuponNotifications() {
         <button type="button" className="admin-button admin-button-secondary mt-2"
           onClick={() => { setResult(null); setAttempt((current) => current + 1); }}>Retry</button>
       </div>}
-      {!disabled && !matches.length && <p className={styles.state}>{records.length ? "No notifications match these filters." : "No notifications yet."}</p>}
+      {!disabled && !matches.length && (records.length
+        ? <p className={styles.state}>No notifications match these filters.</p>
+        : <div className={caseDetails.scheduleEmpty}>
+          <span aria-hidden="true"><Icon name="bell" /></span>
+          <div>
+            <h3 className="font-semibold">No notifications yet</h3>
+            <p>Notifications addressed to your account will appear here.</p>
+          </div>
+        </div>)}
       {matches.length > 0 && <>
         <table className={styles.table} aria-label="Assigned notification records">
           <thead><tr>{["Type", "Case Reference", "Message Summary", "Date & Time", "Status", "Actions"]

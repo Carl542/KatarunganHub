@@ -1,0 +1,11 @@
+﻿.page { gap: 16px; }
+.card { padding: 20px; }
+.card .filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 8px; }
+.actions .primary { background: var(--color-primary); }
+.actions .primary:hover:not(:disabled) { background: #002e8c; }
+.card .footer { padding: 12px 0 0; }
+@container (max-width: 520px) {
+  .card .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search { grid-column: 1 / -1; }
+}

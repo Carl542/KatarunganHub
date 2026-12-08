@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
+import LuponCaseRecords from "./LuponCaseRecords";
 import SecretaryCaseRecords from "./SecretaryCaseRecords";
 
 const STATUS_COLOR = {
@@ -17,6 +18,7 @@ const STATUS_COLOR = {
 
 export default function CasesPage() {
   const profile = useCurrentProfile();
+  if (profile?.role === "lupon") return <LuponCaseRecords />;
   return profile?.role === "secretary" ? <SecretaryCaseRecords /> : <StaffCases profile={profile} />;
 }
 

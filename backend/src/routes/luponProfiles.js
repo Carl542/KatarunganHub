@@ -9,16 +9,29 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const MANAGERS = ["admin", "punong"];
 const manilaYear = new Intl.DateTimeFormat("en-PH", { year: "numeric", timeZone: "Asia/Manila" });
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const membershipFields = "*, profile:profiles!lupon_profiles_profile_id_fkey(full_name, role, status)";
 
 router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();
+  const year = Number(manilaYear.format(new Date()));
+  if (req.user.role === "punong") {
+    res.set("Cache-Control", "no-store");
+    const rows = [];
+    const batchSize = 500;
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await supabase.from("lupon_profiles").select(membershipFields)
+        .order("created_at").order("id").range(offset, offset + batchSize - 1);
+      if (error) return res.status(500).json({ error: error.message });
+      rows.push(...data.map((record) => ({ ...record, membershipStatus: membershipStatus(record, year) })));
+      if (data.length < batchSize) return res.json(rows);
+    }
+  }
   const { data, error } = await supabase
     .from("lupon_profiles")
-    .select("*, profile:profiles!lupon_profiles_profile_id_fkey(full_name, role, status)")
+    .select(membershipFields)
     .order("created_at", { ascending: true });
 
   if (error) return res.status(500).json({ error: error.message });
-  const year = Number(manilaYear.format(new Date()));
   res.json(data.map((record) => {
     const status = membershipStatus(record, year);
     if (req.user.role !== "secretary") return { ...record, membershipStatus: status };

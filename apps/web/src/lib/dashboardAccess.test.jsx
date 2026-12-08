@@ -188,7 +188,7 @@ describe("dashboard server authorization", () => {
 
     render(await LuponMembersPage({}));
 
-    expect(Boolean(screen.queryByRole("button", { name: "Add Lupon Profile" }))).toBe(canManage);
+    expect(Boolean(screen.queryByRole("button", { name: /^(Add|Register) Lupon Profile$/ }))).toBe(canManage);
     expect(apiFetch).toHaveBeenCalledWith("/lupon-profiles");
   });
 

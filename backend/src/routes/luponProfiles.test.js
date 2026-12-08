@@ -76,6 +76,21 @@ describe("lupon profiles routes", () => {
     expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("profiles"));
   });
 
+  it("returns all Punong membership pages with server-derived status", async () => {
+    const first = Array.from({ length: 500 }, (_, id) => ({ id, profile: null }));
+    const last = { id: 500, profile: { role: "lupon", status: "Inactive" } };
+    const range = vi.fn().mockResolvedValueOnce({ data: first }).mockResolvedValueOnce({ data: [last] });
+    const query = { order: vi.fn(() => query), range };
+    mockSelect.mockReturnValue(query);
+    const res = await request(buildTestApp({ id: "p1", role: "punong" })).get("/lupon-profiles");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body).toHaveLength(501);
+    expect(res.body[0].membershipStatus).toBe("Unlinked");
+    expect(res.body.at(-1).membershipStatus).toBe("Inactive");
+    expect(range.mock.calls).toEqual([[0, 499], [500, 999]]);
+  });
+
   it("rejects non admin/punong from creating a profile", async () => {
     const res = await request(buildTestApp({ id: "s1", role: "secretary" }))
       .post("/lupon-profiles")

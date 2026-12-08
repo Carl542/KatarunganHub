@@ -1,0 +1,52 @@
+.page { display: grid; gap: 16px; min-width: 0; container-type: inline-size; }
+.heading, .rowActions, .dialogHeader, .dialogActions, .identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.heading, .dialogHeader { justify-content: space-between; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.card { padding: 16px 20px; border-radius: 12px; }
+.card .filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
+.card .table { margin-top: 12px; }
+.table col:nth-child(1) { width: 19%; }
+.table col:nth-child(2) { width: 13%; }
+.table col:nth-child(3) { width: 12%; }
+.table col:nth-child(4) { width: 16%; }
+.table col:nth-child(5) { width: 14%; }
+.table col:nth-child(6) { width: 26%; }
+.rowActions { gap: 4px; }
+.rowActions button { min-height: 34px; padding: 4px 7px; font-size: .75rem; line-height: 1.2; }
+.rowActions .remove { color: var(--color-danger); }
+.badge { display: inline-block; border-radius: 6px; padding: 3px 7px; background: #f2eee5; color: #67583f; font-size: .75rem; font-weight: 650; }
+.badge[data-status="Active"] { background: #e6f2e9; color: #28613d; }
+.badge[data-status="Inactive"] { background: #fbecee; color: #942e39; }
+.message { margin-top: 10px; font-size: .875rem; }
+.card .footer { padding: 12px 0 0; }
+.dialog {
+  width: min(640px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-sidebar);
+}
+.dialog::backdrop { background: rgb(13 37 84 / 50%); }
+.dialogHeader { padding-bottom: 12px; border-bottom: 1px solid var(--admin-line); }
+.dialogHeader button { min-height: 36px; padding: 6px 9px; }
+.identity { margin-block: 12px; }
+.identity p { font-size: .875rem; color: var(--color-primary); }
+.avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--color-primary-light); color: var(--color-primary); }
+.details, .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.details > div { border: 1px solid var(--admin-line); border-radius: 8px; padding: 8px 10px; }
+.details dt { font-size: .8rem; color: var(--color-foreground-muted); }
+.details dd { margin-top: 3px; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.field { display: grid; gap: 4px; min-width: 0; font-size: .875rem; font-weight: 600; }
+.dialogActions { justify-content: flex-end; margin-top: 10px; }
+@container (max-width: 420px) {
+  .metrics, .card .filters { grid-template-columns: minmax(0, 1fr); }
+  .card { padding-inline: 8px; }
+}

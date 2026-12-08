@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import AdminLuponProfiles from "./AdminLuponProfiles";
 import LuponDirectory from "./LuponDirectory";
 import OfficialPicker from "./OfficialPicker";
+import PunongLuponProfiles from "./PunongLuponProfiles";
 
 const EMPTY_FORM = {
   profileId: "",
@@ -29,6 +30,7 @@ function initialsFor(fullName) {
 export default function LuponMembersPage() {
   const profile = useCurrentProfile();
   const isAdmin = profile?.role === "admin";
+  const isPunong = profile?.role === "punong";
   const canManage = ["admin", "punong"].includes(profile?.role);
 
   const [profiles, setProfiles] = useState([]);
@@ -127,6 +129,7 @@ export default function LuponMembersPage() {
       }
       clearForm();
       load();
+      return true;
     } catch (err) {
       setError(err.message);
     } finally {
@@ -137,14 +140,14 @@ export default function LuponMembersPage() {
   async function handleRemove(id) {
     const name = profiles.find((record) => record.id === id)?.profile?.full_name;
     if (!confirm(`Remove the Lupon profile for ${name || "this official"}? Their user account and case assignments will be kept.`)) return;
-    if (isAdmin) setRemoveError("");
+    if (isAdmin || isPunong) setRemoveError("");
     setRemovingId(id);
     try {
       await apiFetch(`/lupon-profiles/${id}`, { method: "DELETE" });
       if (editingId === id) clearForm();
       load();
     } catch (err) {
-      if (isAdmin) setRemoveError(err.message);
+      if (isAdmin || isPunong) setRemoveError(err.message);
       else setError(err.message);
     } finally {
       setRemovingId(null);
@@ -201,6 +204,13 @@ export default function LuponMembersPage() {
         removingId={removingId}
       />
     );
+  }
+
+  if (isPunong) {
+    return <PunongLuponProfiles profiles={profiles} loading={loading} loadError={loadError} onRetry={load}
+      form={form} setForm={setForm} picker={picker} canRegister={canRegister} formError={error}
+      submitting={submitting} onSubmit={handleSubmit} onClear={clearForm} onEdit={startEdit}
+      onRemove={handleRemove} removeError={removeError} removingId={removingId} />;
   }
 
   return (

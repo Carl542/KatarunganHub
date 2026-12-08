@@ -13,7 +13,8 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
 export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
-  const types = profile?.role === "lupon" ? ["Pangkat conciliation", "Pangkat Hearing"] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
+  const member = profile?.role === "lupon";
+  const types = member ? ["Pangkat conciliation", "Pangkat Hearing"] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
   ];
   const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
@@ -95,12 +96,12 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
           <h2 className={styles.overviewHeading}>Case Schedules</h2>
           <span className={styles.readOnlyBadge}>Read-only</span>
         </div> : <h2 className={styles.overviewHeading}>Case Schedules</h2>}
-        <p className="text-foreground-muted text-sm">{historyOnly ? "The Non-Lupon workflow has no hearing-scheduling stage. Previously recorded schedules remain available." : "Review scheduled proceedings and add hearings when the workflow allows."}</p>
+        <p className="text-foreground-muted text-sm">{historyOnly ? "The Non-Lupon workflow has no hearing-scheduling stage. Previously recorded schedules remain available." : member ? "View hearing dates and recorded statuses for your assigned case." : "Review scheduled proceedings and add hearings when the workflow allows."}</p>
       </header>}
-      {refined && !historyOnly && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="schedule-restriction-heading">
-        <span aria-hidden="true"><Icon name="lock" /></span>
+      {refined && !historyOnly && !canManage && <aside className={`${styles.scheduleRestriction} ${member ? styles.memberNotice : ""}`} aria-labelledby="schedule-restriction-heading">
+        <span aria-hidden="true"><Icon name={member ? "info" : "lock"} /></span>
         <div>
-          <h3 id="schedule-restriction-heading">Scheduling unavailable</h3>
+          <h3 id="schedule-restriction-heading">{member ? "Read-only schedule history" : "Scheduling unavailable"}</h3>
           <p>{profile?.role === "lupon" ? "Only the assigned Pangkat chairperson can add Pangkat hearings at an eligible stage." : "New schedules are restricted to eligible workflow stages."} Existing schedules remain available below.</p>
           <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
         </div>
@@ -155,7 +156,7 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
       )}
 
       {error && <p role="alert" className="text-danger text-sm">{error}</p>}
-      {refined ? <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="schedule-history-heading">
+      {refined ? <section className={`admin-panel ${styles.scheduleHistory} ${member ? styles.memberHistory : ""}`} aria-labelledby="schedule-history-heading">
         <header>
           <h3 id="schedule-history-heading" className={styles.workflowHeading}>Schedule History</h3>
           {!loading && !loadError && <span className={styles.scheduleCount}>{schedules.length} {schedules.length === 1 ? "record" : "records"}</span>}

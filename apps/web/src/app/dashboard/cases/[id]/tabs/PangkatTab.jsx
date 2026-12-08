@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/apiClient";
 import Icon from "@/components/Icon";
 import UserPicker from "@/components/UserPicker";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
+import { LUPON_STAGES } from "@/lib/workflowDisplay";
+import { manilaCalendarDate } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
@@ -58,6 +60,9 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
     return () => controller.abort();
   }, [refined, canManage, caseId, form.formationDate]);
 
+  const stageIndex = LUPON_STAGES.indexOf(stage);
+  const earlyFormation = member && formations.length > 0 && stageIndex >= 0
+    && stageIndex < LUPON_STAGES.indexOf("Pangkat formation");
   const eligibleMembers = members || [];
   const hasEligibleSelection = MEMBER_FIELDS.every((key) => eligibleMembers.some(({ id }) => id === form[key]))
     && new Set(MEMBER_FIELDS.map((key) => form[key])).size === MEMBER_FIELDS.length;
@@ -110,7 +115,7 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
     <tbody>
       {!formations.length && <tr><td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>No Pangkat formation recorded yet.</td></tr>}
       {formations.map((f) => <tr key={f.id} className="border-t">
-        <td className="px-4 py-2">{f.formation_date || (refined ? "Not recorded" : "")}</td>
+        <td className="px-4 py-2">{member ? manilaCalendarDate(f.formation_date) : f.formation_date || (refined ? "Not recorded" : "")}</td>
         <td className="px-4 py-2">{f.chairperson?.full_name || (refined ? "Not recorded" : "—")}</td>
         <td className="px-4 py-2">{f.secretary?.full_name || (refined ? "Not recorded" : "—")}</td>
         <td className="px-4 py-2">{f.member?.full_name || (refined ? "Not recorded" : "—")}</td>
@@ -124,16 +129,19 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
         <h2 className={styles.overviewHeading}>Pangkat Formation</h2>
-        <p className="text-foreground-muted text-sm">Review recorded panels and form a Pangkat when the case reaches the formation stage.</p>
+        <p className="text-foreground-muted text-sm">{member ? "View recorded Pangkat panels for your assigned case." : "Review recorded panels and form a Pangkat when the case reaches the formation stage."}</p>
       </header>}
-      {refined && !canManage && <aside className={styles.scheduleRestriction} aria-labelledby="pangkat-restriction-heading">
-        <span aria-hidden="true"><Icon name="lock" /></span>
+      {refined && !canManage && <aside className={`${styles.scheduleRestriction} ${member ? styles.memberNotice : ""}`} aria-labelledby="pangkat-restriction-heading">
+        <span aria-hidden="true"><Icon name={member ? "info" : "lock"} /></span>
         <div>
-          <h3 id="pangkat-restriction-heading">Formation unavailable</h3>
+          <h3 id="pangkat-restriction-heading">{member ? "Read-only formation history" : "Formation unavailable"}</h3>
           <p>{member ? "Formation history is read-only for Lupon members." : "A Pangkat can be recorded only during the Pangkat formation stage of an open Lupon case. Formation history is read-only."}</p>
           <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
         </div>
       </aside>}
+      {earlyFormation && <p className={styles.formationMismatch}>
+        A formation record exists, but the case is still at {stage}. The record is shown as history and does not advance the workflow.
+      </p>}
       {canManage && (
       <form onSubmit={handleSubmit} className={refined ? `admin-panel ${styles.card} ${styles.scheduleForm}` : "bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3"}>
         {refined ? <h3 className={styles.workflowHeading}>Record Formation</h3> : <h2 className="font-display text-lg font-semibold">Pangkat Formation</h2>}
@@ -185,7 +193,7 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
       )}
 
       {error && <p role="alert" className="text-danger text-sm">{error}</p>}
-      {refined ? <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="formation-history-heading">
+      {refined ? <section className={`admin-panel ${styles.scheduleHistory} ${member ? styles.memberHistory : ""}`} aria-labelledby="formation-history-heading">
         <header>
           <h3 id="formation-history-heading" className={styles.workflowHeading}>Formation History</h3>
           {!loading && !historyError && <span className={styles.scheduleCount}>{formations.length} {formations.length === 1 ? "record" : "records"}</span>}

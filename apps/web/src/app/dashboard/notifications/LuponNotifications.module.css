@@ -1,0 +1,23 @@
+﻿.card { padding: 16px 20px; border-radius: 12px; }
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: end; gap: 8px 12px; margin-top: 8px; }
+.actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.actions .primary { background: var(--color-primary); }
+.actions .primary:hover:not(:disabled) { background: #002e8c; }
+.card .historyHeading { padding: 0 0 10px; }
+.state { padding-top: 8px; border-top: 1px solid var(--admin-line); color: var(--color-foreground-muted); font-size: .875rem; }
+.table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: .82rem; }
+.table th, .table td { padding: 8px clamp(3px, 1cqi, 12px); border-bottom: 1px solid var(--admin-line); text-align: start; overflow-wrap: anywhere; vertical-align: top; }
+.table th { background: var(--color-primary-light); color: var(--color-sidebar); font-weight: 650; }
+.table th:first-child { width: 9%; border-start-start-radius: 8px; }
+.table th:nth-child(2) { width: 16%; }
+.table th:nth-child(4) { width: 19%; }
+.table th:nth-child(5) { width: 14%; }
+.table th:last-child { width: 13%; border-start-end-radius: 8px; }
+.table .view { min-height: 36px; padding: 4px 6px; gap: 4px; border-color: var(--color-primary); font-size: .8rem; }
+.table .view svg { width: 14px; height: 14px; }
+.card .pagination { padding: 10px 0 0; }
+@container (max-width: 480px) {
+  .card { padding-inline: 10px; }
+  .table th:last-child { width: 16%; }
+  .table .view { padding-inline: 2px; gap: 2px; flex-wrap: wrap; }
+}

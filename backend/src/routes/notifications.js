@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
+import { luponCaseIds } from "../middleware/luponAccess.js";
 import { describeSmsStatus } from "../lib/notificationDelivery.js";
 
 const router = Router();
@@ -26,7 +27,7 @@ function maskedContact(phone) {
 const monitoringFields = "id, message, channel, status, created_at, complaint_id";
 const recipientFields = "recipient:profiles!recipient_id(role,phone_number)";
 
-function secretaryMessage(message) {
+function safeStaffMessage(message) {
   return safeMessage(message)
     .replace(/\b(?:Bearer\s+|(?:api[ _-]?key|access[ _-]?token|refresh[ _-]?token|secret|credential)\s*[:=]\s*)[^\s,;]+/gi, "[credential hidden]")
     .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, "[credential hidden]");
@@ -41,7 +42,7 @@ function monitoringEntry(row, secretary = false) {
   };
   return {
     id: row.id,
-    message: secretary ? secretaryMessage(row.message) : safeMessage(row.message),
+    message: secretary ? safeStaffMessage(row.message) : safeMessage(row.message),
     channel: !secretary || isSms ? "SMS" : row.channel,
     ...delivery,
     created_at: row.created_at,
@@ -83,8 +84,36 @@ async function monitoring(req, res) {
 router.get("/admin", requireAuth, requireRole("admin"), monitoring);
 router.get("/secretary", requireAuth, requireRole("secretary"), monitoring);
 
+async function luponNotifications(req, res, supabase) {
+  res.set("Cache-Control", "no-store");
+  try {
+    const assigned = new Set(await luponCaseIds(supabase, req.user.id));
+    const entries = [];
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await supabase.from("notifications")
+        .select(`${monitoringFields}, complaint:complaints(reference_number)`)
+        .eq("recipient_id", req.user.id).ilike("channel", "sms")
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
+        .range(offset, offset + batchSize - 1);
+      if (error) throw error;
+      for (const row of data) {
+        if (row.complaint_id && (!assigned.has(row.complaint_id) || !row.complaint)) continue;
+        entries.push({
+          id: row.id, message: safeStaffMessage(row.message), channel: "SMS",
+          ...describeSmsStatus(row.status), created_at: row.created_at,
+          complaint_id: row.complaint_id, complaint: row.complaint ? { reference_number: row.complaint.reference_number } : null,
+        });
+      }
+      if (data.length < batchSize) return res.json(entries);
+    }
+  } catch {
+    return res.status(500).json({ error: "Could not load notifications." });
+  }
+}
+
 router.get("/", requireAuth, async (req, res) => {
   const supabase = getSupabaseClient();
+  if (req.user.role === "lupon") return luponNotifications(req, res, supabase);
   if (req.user.role === "secretary") {
     res.set("Cache-Control", "no-store");
     const { data, error } = await supabase.from("notifications")
@@ -101,7 +130,7 @@ router.get("/", requireAuth, async (req, res) => {
     ? "id, message, channel, status, created_at, complaint_id, complaint:complaints(reference_number)"
     : "*, complaint:complaints(reference_number)");
 
-  if (["complainant", "respondent", "lupon"].includes(req.user.role)) {
+  if (["complainant", "respondent"].includes(req.user.role)) {
     query = query.eq("recipient_id", req.user.id);
   }
 

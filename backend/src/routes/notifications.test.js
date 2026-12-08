@@ -5,6 +5,8 @@ import { formatHearingNotificationDate } from "../lib/notificationDate.js";
 
 const mockSelect = vi.fn();
 
+vi.mock("../middleware/luponAccess.js", () => ({ luponCaseIds: async () => ["owned-case"] }));
+
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (table) => {
@@ -168,4 +170,31 @@ it("formats new hearing message times in Asia/Manila across midnight", () => {
   const formatted = formatHearingNotificationDate("2026-12-04T16:05:00Z");
   expect(formatted).toMatch(/Dec 5, 2026.*12:05\s*AM/i);
   expect(formatted).not.toContain("T16:05");
+});
+
+
+describe("Lupon personal notification history", () => {
+  it("scopes by authenticated recipient and SMS, protects case references and contact information", async () => {
+    const row = { id: "one", complaint_id: "owned-case", complaint: { reference_number: "OWN-1" },
+      status: "CarrierSent", message: "Hearing at the hall. Call +639171234567 or use API key=private-key.",
+      recipient_id: "private-id", phone_number: "private-contact" };
+    const query = {
+      eq: vi.fn(() => query), ilike: vi.fn(() => query), order: vi.fn(() => query),
+      range: vi.fn().mockResolvedValue({ data: [row, { ...row, id: "hidden", complaint_id: "former-case" },
+        { ...row, id: "unknown", status: "Delivered" }], error: null }),
+    };
+    mockSelect.mockReturnValue(query);
+    const app = buildTestApp({ id: "member-id", role: "lupon" });
+    const response = await request(app).get("/notifications?recipient_id=another");
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(query.eq).toHaveBeenCalledWith("recipient_id", "member-id");
+    expect(query.ilike).toHaveBeenCalledWith("channel", "sms");
+    expect(response.body.map(({ id, status }) => [id, status])).toEqual([["one", "Sent"], ["unknown", "Unverified"]]);
+    expect(response.body[0].deliveryDetail).toContain("Handset delivery is unconfirmed");
+    expect(response.text).not.toMatch(/639171234567|private-|former-case/);
+    expect((await request(app).get("/notifications/one")).status).toBe(404);
+    expect((await request(app).get("/notifications/admin")).status).toBe(403);
+    expect((await request(app).get("/notifications/secretary")).status).toBe(403);
+  });
 });

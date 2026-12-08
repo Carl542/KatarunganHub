@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
+import LuponNotifications from "./LuponNotifications";
 import NotificationMonitoring from "./NotificationMonitoring";
 
 const STATUS_COLOR = {
@@ -67,6 +68,7 @@ function formatNotificationDate(dateStr) {
 export default function NotificationsPage() {
   const profile = useCurrentProfile();
   if (!profile) return <p role="status">Loading notifications&hellip;</p>;
+  if (profile.role === "lupon") return <LuponNotifications />;
   if (["admin", "secretary"].includes(profile.role)) {
     return <NotificationMonitoring key={profile.role} secretary={profile.role === "secretary"} />;
   }

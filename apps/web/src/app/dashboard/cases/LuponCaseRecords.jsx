@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import { apiFetch } from "@/lib/apiClient";
 import styles from "./SecretaryCaseRecords.module.css";
@@ -9,7 +10,7 @@ import layout from "./LuponCaseRecords.module.css";
 
 const pageSize = 10;
 const initialFilters = { query: "", type: "", status: "" };
-const columns = [["Case Reference", "20%"], ["Title", "35%"], ["Type", "14%"], ["Status", "20%"], ["Actions", "11%"]];
+const columns = [["Case Reference", "20%"], ["Title", "32%"], ["Type", "14%"], ["Status", "20%"], ["Actions", "14%"]];
 
 export default function LuponCaseRecords() {
   const [draft, setDraft] = useState(initialFilters);
@@ -68,9 +69,9 @@ export default function LuponCaseRecords() {
           </select>
         </label>
         <div className={layout.actions}>
-          <button className={`admin-button admin-button-primary ${layout.primary}`} disabled={disabled}>Apply Filters</button>
           <button type="button" className="admin-button admin-button-secondary" disabled={disabled}
             onClick={() => { setDraft(initialFilters); apply(initialFilters); }}>Reset Filters</button>
+          <button className={`admin-button admin-button-primary ${layout.primary}`} disabled={disabled}>Apply Filters</button>
         </div>
       </form>
     </section>
@@ -101,8 +102,8 @@ export default function LuponCaseRecords() {
               <td>{record.title || "Not recorded"}</td>
               <td>{record.type || "Not recorded"}</td>
               <td><SecretaryCaseStatus status={record.status} /></td>
-              <td><Link href={href} className={`admin-button admin-button-secondary ${styles.details}`}
-                aria-label={`View case ${record.reference_number || record.title || record.id}`}>View</Link></td>
+              <td><Link href={href} className={`admin-button admin-button-secondary ${layout.view}`}
+                aria-label={`View case ${record.reference_number || record.title || record.id}`}><Icon name="eye" aria-hidden="true" /> View</Link></td>
             </tr>;
           })}</tbody>
         </table>

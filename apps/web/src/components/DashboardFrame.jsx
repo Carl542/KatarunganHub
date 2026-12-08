@@ -188,7 +188,7 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
           </div>
           <div className="admin-header-actions">
             {today && <span className="admin-header-date"><Icon name="calendar" className="size-4 shrink-0" />{today}</span>}
-            {role === "secretary" ? <SecretaryAccountMenu {...{ fullName, initials, roleLabel, pathname }} /> : <div className="admin-identity">
+            {["secretary", "lupon"].includes(role) ? <SecretaryAccountMenu {...{ fullName, initials, roleLabel, pathname }} /> : <div className="admin-identity">
               <span className="admin-avatar font-display" aria-hidden="true">{initials}</span>
               <div className="min-w-0">
                 <p className="truncate font-semibold" title={fullName}>{fullName}</p>

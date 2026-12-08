@@ -42,19 +42,11 @@ function StaffCases({ profile }) {
       (c.title || "").toLowerCase().includes(q) ||
       (c.status || "").toLowerCase().includes(q);
 
-    const pangkatFormations = c.pangkat_formations || [];
-    const isPangkatMember = pangkatFormations.some(
-      (pf) =>
-        pf.chairperson_id === profile?.id ||
-        pf.secretary_id === profile?.id ||
-        pf.member_id === profile?.id
-    );
-
     const matchesType =
       typeFilter === "all"
         ? true
         : typeFilter === "my_pangkat"
-        ? isPangkatMember
+        ? Boolean(c.pangkatPosition)
         : c.type === typeFilter;
 
     const matchesStatus =
@@ -70,8 +62,8 @@ function StaffCases({ profile }) {
     <div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Cases</h1>
-          <p className="text-sm text-foreground-muted mt-1">Complaints filed at the barangay and their status.</p>
+          <h1 className="font-display text-2xl font-semibold">{profile?.role === "lupon" ? "Assigned Cases" : "Cases"}</h1>
+          <p className="text-sm text-foreground-muted mt-1">{profile?.role === "lupon" ? "Cases assigned to your account or current Pangkat panel." : "Complaints filed at the barangay and their status."}</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           {cases.length > 0 && (

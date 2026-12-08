@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { requireCaseAccess } from "../middleware/caseAccess.js";
+import { requireCaseAccess, requirePangkatOfficer } from "../middleware/caseAccess.js";
 import { safeFilename, validateCaseUpload } from "../middleware/caseUpload.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { VALID_DOCUMENT_TYPES } from "../lib/documentTypes.js";
@@ -10,7 +10,7 @@ const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
 const BUCKET = "case-documents";
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, validateCaseUpload, async (req, res) => {
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, requirePangkatOfficer("secretary"), validateCaseUpload, async (req, res) => {
   const { type } = req.body ?? {};
 
   if (!VALID_DOCUMENT_TYPES.includes(type)) {

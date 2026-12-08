@@ -119,7 +119,7 @@ const emptyForm = { caseId: "", type: "", scheduledAt: "", venue: "Barangay Hall
 export default function SchedulesPage() {
   const profile = useCurrentProfile();
   const secretary = profile?.role === "secretary";
-  const canSchedule = STAFF_ROLES.includes(profile?.role);
+  const canSchedule = STAFF_ROLES.includes(profile?.role) && profile?.role !== "lupon";
   const today = calendarDay(Date.now());
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState("Month");

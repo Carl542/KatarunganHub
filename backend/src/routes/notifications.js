@@ -101,7 +101,7 @@ router.get("/", requireAuth, async (req, res) => {
     ? "id, message, channel, status, created_at, complaint_id, complaint:complaints(reference_number)"
     : "*, complaint:complaints(reference_number)");
 
-  if (["complainant", "respondent"].includes(req.user.role)) {
+  if (["complainant", "respondent", "lupon"].includes(req.user.role)) {
     query = query.eq("recipient_id", req.user.id);
   }
 

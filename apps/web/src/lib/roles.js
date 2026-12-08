@@ -38,10 +38,8 @@ export const NAV_BY_ROLE = {
   ],
   lupon: [
     { label: "Dashboard", path: "/dashboard", icon: "grid" },
-    { label: "Cases", path: "/dashboard/cases", icon: "clipboard-list" },
+    { label: "Assigned Cases", path: "/dashboard/cases", icon: "clipboard-list" },
     { label: "Schedules", path: "/dashboard/schedules", icon: "calendar" },
-    { label: "Reports", path: "/dashboard/reports", icon: "clipboard-list" },
-    { label: "Audit Logs", path: "/dashboard/audit-logs", icon: "clipboard-list" },
     { label: "Notifications", path: "/dashboard/notifications", icon: "bell" },
   ],
   complainant: [

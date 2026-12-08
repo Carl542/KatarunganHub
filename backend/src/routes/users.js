@@ -16,7 +16,7 @@ function fallbackEmail(fullName, phoneNumber) {
 }
 
 const ownProfileFields = "full_name, role, phone_number, address";
-const ownSecretary = [requireAuth, requireRole("secretary")];
+const ownPortalAccount = [requireAuth, requireRole("secretary", "lupon")];
 
 function ownProfileResponse(res, data, email) {
   if (!data) return res.status(409).json({ error: "Your account is no longer available for this action." });
@@ -24,15 +24,15 @@ function ownProfileResponse(res, data, email) {
   return res.json({ full_name, role, phone_number, address, email: email ?? null });
 }
 
-router.get("/me", ...ownSecretary, async (req, res) => {
+router.get("/me", ...ownPortalAccount, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const { data, error } = await getSupabaseClient().from("profiles").select(ownProfileFields)
-    .eq("id", req.user.id).eq("role", "secretary").eq("status", "Active").maybeSingle();
+    .eq("id", req.user.id).eq("role", req.user.role).eq("status", "Active").maybeSingle();
   if (error) return res.status(500).json({ error: "Could not load your profile." });
   return ownProfileResponse(res, data, req.user.email);
 });
 
-router.patch("/me", ...ownSecretary, async (req, res) => {
+router.patch("/me", ...ownPortalAccount, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const { phoneNumber } = req.body ?? {};
   if (Object.keys(req.body ?? {}).length !== 1 || typeof phoneNumber !== "string") {
@@ -44,13 +44,13 @@ router.patch("/me", ...ownSecretary, async (req, res) => {
     return res.status(400).json({ error: "Enter a valid contact number or leave it blank." });
   }
   const { data, error } = await getSupabaseClient().from("profiles").update({ phone_number: phone || null })
-    .eq("id", req.user.id).eq("role", "secretary").eq("status", "Active").select(ownProfileFields).maybeSingle();
+    .eq("id", req.user.id).eq("role", req.user.role).eq("status", "Active").select(ownProfileFields).maybeSingle();
   if (error) return res.status(500).json({ error: "Could not save your contact number." });
   if (data) await logAudit({ actorId: req.user.id, action: "Updated own contact number", module: "User Accounts", complaintId: null });
   return ownProfileResponse(res, data, req.user.email);
 });
 
-router.post("/me/password", ...ownSecretary, async (req, res) => {
+router.post("/me/password", ...ownPortalAccount, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const { currentPassword, password } = req.body ?? {};
   if (Object.keys(req.body ?? {}).length !== 2 || typeof currentPassword !== "string" || !currentPassword

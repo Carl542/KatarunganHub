@@ -135,7 +135,7 @@ async function secretaryAudit(req, res, legacy = false) {
 router.get("/secretary", requireAuth, requireRole("secretary"), (req, res) => secretaryAudit(req, res));
 
 
-router.get("/", requireAuth, requireRole("admin", "punong", "secretary", "lupon"), async (req, res) => {
+router.get("/", requireAuth, requireRole("admin", "punong", "secretary"), async (req, res) => {
   if (req.user.role === "secretary") return secretaryAudit(req, res, true);
   const supabase = getSupabaseClient();
   let query = supabase.from("audit_logs").select(fields);

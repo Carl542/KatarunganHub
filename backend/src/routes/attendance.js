@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { requireCaseAccess } from "../middleware/caseAccess.js";
+import { requireCaseAccess, requirePangkatOfficer } from "../middleware/caseAccess.js";
 import { safeFilename, validateCaseUpload } from "../middleware/caseUpload.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { logAudit } from "../lib/auditLog.js";
-import { ATTENDANCE_VALUES, UUID } from "../lib/luponCaseRules.js";
+import { ATTENDANCE_VALUES, isPangkatHearing, UUID } from "../lib/luponCaseRules.js";
 
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
 const BUCKET = "case-documents";
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, validateCaseUpload, async (req, res) => {
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, requirePangkatOfficer("secretary"), validateCaseUpload, async (req, res) => {
   const { scheduleId, complainantAttendance, respondentAttendance, luponAttendance, result, remarks } =
     req.body ?? {};
 
@@ -30,8 +30,11 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, va
       return res.status(400).json({ error: "Select the applicable hearing schedule." });
     }
     const { data: hearing, error } = await supabase.from("mediation_schedules")
-      .select("status,scheduled_at").eq("id", scheduleId).eq("complaint_id", req.complaint.id).maybeSingle();
+      .select(req.user.role === "lupon" ? "status,scheduled_at,type" : "status,scheduled_at").eq("id", scheduleId).eq("complaint_id", req.complaint.id).maybeSingle();
     if (error) return res.status(500).json({ error: "Could not verify the hearing schedule." });
+    if (req.user.role === "lupon" && !isPangkatHearing(hearing?.type)) {
+      return res.status(403).json({ error: "Only Pangkat hearing attendance can be recorded here." });
+    }
     const start = Date.parse(hearing?.scheduled_at);
     if (!hearing || !["Scheduled", "Completed"].includes(hearing.status) || !Number.isFinite(start) || start > Date.now()) {
       return res.status(400).json({ error: "Select an applicable hearing for this case whose scheduled time has arrived." });

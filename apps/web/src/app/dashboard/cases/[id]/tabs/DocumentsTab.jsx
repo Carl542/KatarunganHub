@@ -10,9 +10,11 @@ import styles from "../SecretaryCaseDetails.module.css";
 const NON_LUPON_DOCUMENT_TYPES = DOCUMENT_TYPES.filter((type) => ["Complaint", "Disposition record"].includes(type));
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function DocumentsTab({ caseId, nonLupon = false, refined = false }) {
+export default function DocumentsTab({ caseId, caseData, nonLupon = false, refined = false }) {
   const profile = useCurrentProfile();
-  const canManage = STAFF_ROLES.includes(profile?.role);
+  const canManage = STAFF_ROLES.includes(profile?.role)
+    && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "secretary"
+      && caseData.type === "Lupon" && caseData.status !== "Closed" && caseData.workflow_stage === "Pangkat conciliation"));
   const [documents, setDocuments] = useState([]);
   const documentTypes = nonLupon ? NON_LUPON_DOCUMENT_TYPES : DOCUMENT_TYPES;
   const [type, setType] = useState(documentTypes[0]);

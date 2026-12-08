@@ -13,10 +13,12 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
 export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
-  const types = refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
+  const types = profile?.role === "lupon" ? ["Pangkat conciliation", "Pangkat Hearing"] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
   ];
-  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && types.length > 0;
+  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
+    && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "chairperson"
+      && caseData.type === "Lupon" && caseData.status !== "Closed" && ["Pangkat formation", "Pangkat conciliation"].includes(caseData.workflow_stage))) && types.length > 0;
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [schedules, setSchedules] = useState([]);

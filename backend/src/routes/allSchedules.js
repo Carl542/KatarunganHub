@@ -1,3 +1,4 @@
+import { luponCaseIds } from "../middleware/luponAccess.js";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
@@ -8,6 +9,25 @@ const STAFF_ROLES = ["punong", "secretary", "lupon"];
 
 router.get("/", requireAuth, requireRole(...STAFF_ROLES), async (req, res) => {
   const supabase = getSupabaseClient();
+  if (req.user.role === "lupon") {
+    try {
+      const ids = await luponCaseIds(supabase, req.user.id);
+      const rows = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        for (let offset = 0; ; offset += 250) {
+          const { data, error } = await supabase.from("mediation_schedules")
+            .select("*, complaint:complaints(reference_number,title), facilitator:profiles!facilitator_id(full_name)")
+            .in("complaint_id", ids.slice(i, i + 100)).order("scheduled_at").order("id").range(offset, offset + 249);
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length < 250) break;
+        }
+      }
+      return res.json(rows.sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)));
+    } catch {
+      return res.status(500).json({ error: "Could not load assigned hearings." });
+    }
+  }
   const { data, error } = await supabase
     .from("mediation_schedules")
     .select(

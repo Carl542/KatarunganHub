@@ -40,7 +40,7 @@ export async function activeLuponMembers(supabase, year = Number(yearFormat.form
 export async function latestFormation(supabase, id) {
   const { data, error } = await supabase.from("pangkat_formations")
     .select("chairperson_id, secretary_id, member_id")
-    .eq("complaint_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    .eq("complaint_id", id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
   return data;
 }

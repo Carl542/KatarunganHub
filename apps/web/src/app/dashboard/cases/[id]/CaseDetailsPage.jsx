@@ -184,8 +184,8 @@ export default function CaseDetailsPage({ params }) {
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
       {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
       {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
-      {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
-      {tab === "Documents" && <DocumentsTab caseId={id} nonLupon={nonLupon} refined={refined} />}
+      {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined || profile?.role === "lupon"} />}
+      {tab === "Documents" && <DocumentsTab caseId={id} caseData={caseData} nonLupon={nonLupon} refined={refined} />}
       </div>
     </div>
   );

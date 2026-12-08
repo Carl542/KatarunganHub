@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { requireCaseAccess } from "../middleware/caseAccess.js";
+import { requireCaseAccess, requirePangkatOfficer } from "../middleware/caseAccess.js";
 import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { notify } from "../lib/notify.js";
 import { formatHearingNotificationDate } from "../lib/notificationDate.js";
@@ -11,12 +11,15 @@ const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
 const inProgress = new Set();
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, async (req, res) => {
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, requirePangkatOfficer("chairperson", ["Pangkat formation", "Pangkat conciliation"]), async (req, res) => {
   const supabase = getSupabaseClient();
   const { type, scheduledAt, venue, facilitatorId } = req.body ?? {};
   const lupon = req.complaint.type === "Lupon";
   if (req.user.role === "secretary" && ["Non-Lupon", "Pending classification"].includes(req.complaint.type)) {
     return res.status(409).json({ error: "The Secretary can schedule hearings only for eligible Lupon cases." });
+  }
+  if (req.user.role === "lupon" && !isPangkatHearing(type)) {
+    return res.status(403).json({ error: "Only Pangkat hearings can be scheduled here." });
   }
   let slot;
   if (lupon) {

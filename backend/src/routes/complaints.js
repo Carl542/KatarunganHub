@@ -1,3 +1,4 @@
+import { luponCaseIds, luponCaseAccess, pangkatPosition } from "../middleware/luponAccess.js";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { generateReferenceNumber } from "../lib/referenceNumber.js";
@@ -170,6 +171,36 @@ router.get("/", requireAuth, requireRole("punong", "secretary", "lupon", "compla
   const supabase = getSupabaseClient();
   let query = supabase.from("complaints").select("*").order("filed_at", { ascending: false });
 
+  if (req.user.role === "lupon") {
+    try {
+      const ids = await luponCaseIds(supabase, req.user.id);
+      const cases = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase.from("complaints")
+          .select(req.query.dashboard === "true"
+            ? "id,reference_number,title,type,status,workflow_stage,priority:priority_levels(name),assignments:case_assignments(assignee_id,assigned_at),formations:pangkat_formations(chairperson_id,secretary_id,member_id,created_at,id),status_logs:case_status_logs(outcome,created_at),hearings:mediation_schedules(id,type,status,scheduled_at,attendance:attendance_records(complaint_id,complainant_attendance,respondent_attendance,created_at))"
+            : "*, formations:pangkat_formations(chairperson_id,secretary_id,member_id,created_at,id)")
+          .in("id", ids.slice(i, i + 100));
+        if (error) throw error;
+        for (const row of data) {
+          const { assignments, formations, ...record } = row;
+          const latest = formations?.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || String(b.id).localeCompare(String(a.id)))[0];
+          const position = pangkatPosition(latest, req.user.id);
+          if (req.query.dashboard === "true") {
+            const dates = (assignments ?? []).filter((entry) => entry.assignee_id === req.user.id).map((entry) => entry.assigned_at);
+            if (position) dates.push(latest.created_at);
+            cases.push({ ...record, pangkatPosition: position, assignedAt: dates.filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null });
+          } else {
+            cases.push({ ...record, pangkatPosition: position });
+          }
+        }
+      }
+      return res.json(cases.sort((a, b) => (Date.parse(b.assignedAt ?? b.filed_at) || 0) - (Date.parse(a.assignedAt ?? a.filed_at) || 0)));
+    } catch {
+      return res.status(500).json({ error: "Could not load assigned cases." });
+    }
+  }
+
   if (["complainant", "respondent"].includes(req.user.role)) {
     query = query.or(`complainant_id.eq.${req.user.id},respondent_id.eq.${req.user.id}`);
   }
@@ -214,6 +245,16 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
     .single();
 
   if (error || !data) return res.status(404).json({ error: "Case not found" });
+
+  if (req.user.role === "lupon") {
+    try {
+      const access = await luponCaseAccess(supabase, req.user.id, data.id);
+      if (!access.assigned) return res.status(403).json({ error: "This case is not assigned to you." });
+      return res.json({ ...data, pangkatPosition: access.position });
+    } catch {
+      return res.status(500).json({ error: "Could not verify case assignment." });
+    }
+  }
 
   const isParty = data.complainant_id === req.user.id || data.respondent_id === req.user.id;
   const isStaff = ["punong", "secretary", "lupon"].includes(req.user.role);
@@ -293,6 +334,17 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
 
   if (!workflow.canActOnStage(currentStage, req.user.role)) {
     return res.status(403).json({ error: `${req.user.role} cannot act on stage "${currentStage}"` });
+  }
+
+  if (req.user.role === "lupon") {
+    try {
+      const access = await luponCaseAccess(supabase, req.user.id, req.params.id);
+      if (existing.type !== "Lupon" || access.position !== "chairperson") {
+        return res.status(403).json({ error: "Only the designated Pangkat chairperson can record this transition." });
+      }
+    } catch {
+      return res.status(500).json({ error: "Could not verify case assignment." });
+    }
   }
 
   if (!workflow.getAllowedOutcomes(currentStage).includes(outcome)) {

@@ -56,7 +56,9 @@ function AttendanceBadge({ value, refined }) {
 
 export default function AttendanceTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
-  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
+  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
+    && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "secretary"
+      && caseData.type === "Lupon" && caseData.status !== "Closed" && caseData.workflow_stage === "Pangkat conciliation")) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
   const inFlight = useRef(false);
   const fileInput = useRef(null);
   const [saving, setSaving] = useState(false);
@@ -85,7 +87,8 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
   const [loading, setLoading] = useState(true);
 
   const availableSchedules = refined ? schedules.filter((schedule) =>
-    ["Scheduled", "Completed"].includes(schedule.status) && Date.parse(schedule.scheduled_at) <= Date.now()) : schedules;
+    ["Scheduled", "Completed"].includes(schedule.status) && Date.parse(schedule.scheduled_at) <= Date.now()
+      && (profile?.role !== "lupon" || ["Pangkat conciliation", "Pangkat Hearing"].includes(schedule.type))) : schedules;
   const selectedSchedule = availableSchedules.find((schedule) => schedule.id === form.scheduleId);
   const isPangkat = ["Pangkat conciliation", "Pangkat Hearing"].includes(selectedSchedule?.type);
   const hearingDay = isPangkat ? manilaDay.format(new Date(selectedSchedule.scheduled_at)) : null;

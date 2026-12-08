@@ -24,9 +24,9 @@ export default function StatCard({ label, value, icon, href, color = "primary", 
             <Icon name={icon} className={`size-5 ${c.text}`} />
           </span>
         </div>
-        <Link href={href} aria-label={`View details for ${label}`} className="admin-button admin-button-secondary mt-3 max-w-full self-start">
+        {href && <Link href={href} aria-label={`View details for ${label}`} className="admin-button admin-button-secondary mt-3 max-w-full self-start">
           View Details <Icon name="arrow-right" />
-        </Link>
+        </Link>}
       </div>
     );
   }

@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiFetch } from "@/lib/apiClient";
 import StatCard from "@/components/StatCard";
 import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import Icon from "@/components/Icon";
+import { barCursorFill, CASE_STATUS_COLORS, tooltipStyle } from "@/lib/chartTheme";
+import styles from "./SecretaryOverview.module.css";
 
 const hearingTypes = ["Pangkat conciliation", "Pangkat Hearing"];
 const date = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
@@ -76,7 +78,7 @@ function summarize(cases, now) {
 }
 
 function Panel({ title, note, link, children }) {
-  return <section className="admin-panel min-w-0 p-4">
+  return <section className={`admin-panel ${styles.card} min-w-0 p-4`}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h2 className="font-display text-lg font-semibold">{title}</h2>
       {link && <Link href={link} className="text-sm font-semibold text-primary hover:underline">View All &rarr;</Link>}
@@ -100,7 +102,11 @@ function CaseRows({ items, empty }) {
         </Link>
       </li>
     ))}
-  </ul> : <p className="mt-3 rounded bg-muted px-3 py-2 text-sm text-foreground-muted">{empty}</p>;
+  </ul> : <EmptyState>{empty}</EmptyState>;
+}
+
+function EmptyState({ children }) {
+  return <p className="mt-2 text-sm text-foreground-muted">{children}</p>;
 }
 
 export default function LuponOverview() {
@@ -116,12 +122,12 @@ export default function LuponOverview() {
 
   const cases = result?.cases;
   const overview = cases && summarize(cases, result.now);
-  return <div className="grid min-w-0 gap-4">
-    <section className="admin-panel flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Quick Actions">
+  return <div className={styles.overview}>
+    <section className={`admin-panel ${styles.card} ${styles.quickActions}`} aria-label="Quick Actions">
       <h2 className="font-display text-lg font-semibold">Quick Actions</h2>
       <div className="flex flex-wrap gap-2">
-        <Link href="/dashboard/cases" className="admin-button admin-button-primary"><Icon name="clipboard-list" />View Assigned Cases</Link>
-        <Link href="/dashboard/schedules" className="admin-button admin-button-secondary"><Icon name="calendar" />View Hearing Schedule</Link>
+        <Link href="/dashboard/cases" className={`admin-button admin-button-primary ${styles.action} ${styles.primary}`}><Icon name="clipboard-list" />View Assigned Cases</Link>
+        <Link href="/dashboard/schedules" className={`admin-button admin-button-secondary ${styles.action}`}><Icon name="calendar" />View Hearing Schedule</Link>
       </div>
     </section>
     {!result && <p role="status">Loading assigned cases&hellip;</p>}
@@ -131,33 +137,36 @@ export default function LuponOverview() {
         onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Retry</button>
     </div>}
     {overview && <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Assigned Cases" value={cases.length} icon="clipboard-list" />
-        <StatCard label="Upcoming Hearings" value={overview.upcoming.length} icon="calendar" />
-        <StatCard label="Ongoing Conciliation" value={overview.ongoing} icon="info" color="brass" />
-        <StatCard label="Settled Cases" value={overview.settled} icon="check-circle" color="accent" subtitle="Recorded settlements" />
+      <div className={styles.metrics} aria-label="Assignment Summary">
+        <StatCard admin label="Assigned Cases" value={cases.length} icon="clipboard-list" />
+        <StatCard admin label="Upcoming Hearings" value={overview.upcoming.length} icon="calendar" />
+        <StatCard admin label="Ongoing Conciliation" value={overview.ongoing} icon="info" color="brass" />
+        <StatCard admin label="Settled Cases" value={overview.settled} icon="check-circle" color="accent" />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className={styles.columns}>
         <Panel title="Assigned Cases by Month" note="Latest assignment dates over the last six months">
-          {overview.perMonth.some(({ count }) => count > 0) ? <div className="mt-2 h-48 min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={overview.perMonth} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} accessibilityLayer>
+          <div className="mt-2 h-48 min-w-0" aria-label="Monthly assignment counts">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <BarChart data={overview.perMonth} margin={{ top: 20, right: 8, left: 0, bottom: 0 }} accessibilityLayer>
                 <CartesianGrid vertical={false} stroke="#e5dfd3" />
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} width={28} tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="count" name="Assigned cases" fill="#0038A8" radius={[4, 4, 0, 0]} />
+                <XAxis dataKey="label" interval={0} tickLine={false} tick={{ fontSize: 12 }} />
+                <YAxis allowDecimals={false} domain={[0, Math.max(1, ...overview.perMonth.map(({ count }) => count))]} width={36} tickLine={false} tick={{ fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+                <Bar dataKey="count" name="Assigned Cases" fill="#0038A8" radius={[4, 4, 0, 0]} maxBarSize={44} minPointSize={1} isAnimationActive={false}>
+                  <LabelList dataKey="count" position="top" fill="#1e2a3f" fontSize={13} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
-          </div> : <p className="mt-3 text-sm text-foreground-muted">No recorded assignments in this period.</p>}
+          </div>
+          <p className="sr-only">{overview.perMonth.map(({ label, count }) => `${label}: ${count}`).join(", ")}</p>
         </Panel>
         <Panel title="Assigned Cases by Status">
           {overview.byStatus.length ? <ul className="mt-3 grid gap-2">
             {overview.byStatus.map(([status, count]) => <li key={status} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
               <span className="[overflow-wrap:anywhere]">{status}</span><strong>{count}</strong>
-              <span className="col-span-2 h-2 rounded bg-primary-light"><span className="block h-full rounded" style={{ width: `${count / cases.length * 100}%`, backgroundColor: ["Closed", "Settled"].includes(status) ? "#3f6b4b" : "#0038A8" }} /></span>
+              <span className="col-span-2 h-2 rounded bg-primary-light"><span className="block h-full rounded" style={{ width: `${count / cases.length * 100}%`, backgroundColor: Object.hasOwn(CASE_STATUS_COLORS, status) ? CASE_STATUS_COLORS[status] : "#786956" }} /></span>
             </li>)}
-          </ul> : <p className="mt-3 text-sm text-foreground-muted">No case statuses to show.</p>}
+          </ul> : <EmptyState>No case statuses to show.</EmptyState>}
         </Panel>
         <Panel title="Recent Assigned Cases" link="/dashboard/cases">
           <CaseRows empty="No case assignments have been recorded for your account." items={cases

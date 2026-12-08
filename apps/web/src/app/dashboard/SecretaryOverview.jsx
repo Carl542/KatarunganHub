@@ -8,23 +8,13 @@ import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
 import StatCard from "@/components/StatCard";
 import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
-import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
+import { barCursorFill, CASE_STATUS_COLORS, tooltipStyle } from "@/lib/chartTheme";
 import { apiFetch } from "@/lib/apiClient";
 import { SECRETARY_CASES_API, summarizeSecretaryCases } from "@/lib/secretaryCaseSummary";
 import styles from "./SecretaryOverview.module.css";
 
 const CASES_URL = "/dashboard/cases";
 const SCHEDULES_URL = "/dashboard/schedules";
-const STATUS_COLORS = {
-  New: "#0038a8",
-  Active: "#c9a227",
-  "Under Mediation": "#79559a",
-  "Under Conciliation": "#356d88",
-  Settled: "#577653",
-  Closed: "#285437",
-  "Settlement monitoring": "#786956",
-  "Proper disposition": "#9c6b1f",
-};
 const hearingTime = new Intl.DateTimeFormat("en-PH", {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
 });
@@ -175,7 +165,7 @@ export default function SecretaryOverview() {
 
   const { total, counts, byStatus, perMonth, recentCases, upcoming, attention } = summarizeSecretaryCases(result.cases);
   const statusColors = Object.keys(byStatus).map((status, index) =>
-    Object.hasOwn(STATUS_COLORS, status) ? STATUS_COLORS[status] : CHART_COLORS[index % CHART_COLORS.length]);
+    Object.hasOwn(CASE_STATUS_COLORS, status) ? CASE_STATUS_COLORS[status] : CHART_COLORS[index % CHART_COLORS.length]);
 
   return (
     <div className={styles.overview}>

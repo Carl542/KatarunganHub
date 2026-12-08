@@ -13,3 +13,14 @@ export const tooltipStyle = {
 
 export const barCursorFill = "rgba(0, 56, 168, 0.06)";
 export const lineCursorStroke = "#D9CFB4";
+
+export const CASE_STATUS_COLORS = {
+  New: "#0038a8",
+  Active: "#c9a227",
+  "Under Mediation": "#79559a",
+  "Under Conciliation": "#356d88",
+  Settled: "#577653",
+  Closed: "#285437",
+  "Settlement monitoring": "#786956",
+  "Proper disposition": "#9c6b1f",
+};

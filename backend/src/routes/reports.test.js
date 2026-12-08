@@ -204,6 +204,25 @@ describe("GET /reports/summary", () => {
     expect(matchCases).toHaveBeenCalledWith("complaint_id", ["one", "two"]);
   });
 
+  it("uses only recorded filing timestamps for Punong and leaves Secretary report fields intact", async () => {
+    mockSelect.mockReturnValue(chainable([
+      { id: "1", status: "New", type: "Non-Lupon", filed_at: "2026-12-31T15:59:59+00:00" },
+      { id: "2", status: "Closed", type: "Non-Lupon", filed_at: "2026-12-31T16:00:00+00:00" },
+      { id: "3", status: "New", type: "Non-Lupon", filed_at: null, created_at: "2026-12-31T16:00:00+00:00" },
+      { id: "4", status: "New", type: "Non-Lupon", filed_at: "not a timestamp" },
+    ]));
+
+    const punong = await request(buildTestApp({ role: "punong" })).get("/reports/summary");
+    expect(punong.status).toBe(200);
+    expect(punong.body).toMatchObject({ total: 4, byMonth: { "2026-12": 1, "2027-01": 1 } });
+    expect(mockSelect.mock.calls[0][0]).toContain("filed_at");
+
+    const secretary = await request(buildTestApp({ role: "secretary" })).get("/reports/summary");
+    expect(secretary.status).toBe(200);
+    expect(secretary.body).not.toHaveProperty("byMonth");
+    expect(secretary.body).toHaveProperty("byProponent");
+  });
+
   it("rejects invalid and reversed report dates", async () => {
     const app = buildTestApp({ role: "admin" });
     for (const query of ["dateFrom=2026-02-30", "dateFrom=2026-03-02&dateTo=2026-03-01"]) {

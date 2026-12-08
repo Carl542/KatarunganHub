@@ -17,8 +17,13 @@ function csvCell(cell) {
 }
 
 function monthlyTimeline(counts, { dateFrom, dateTo }) {
-  if (!counts) return {};
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)
+    || Object.entries(counts).some(([month, count]) =>
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !Number.isSafeInteger(count) || count < 0)) {
+    throw new Error("The report API returned an invalid filing month breakdown.");
+  }
   const months = Object.keys(counts).sort();
+  if (!months.length) return {};
   const first = dateFrom.slice(0, 7) || months[0];
   const last = dateTo.slice(0, 7) || months.at(-1);
   if (!first || !last) return {};
@@ -76,7 +81,7 @@ export default function ReportsPage() {
       if (selection.type && selection.type !== "All") params.set("type", selection.type);
       const data = await apiFetch(`/reports/summary?${params.toString()}`);
       if (requestId !== requestLifecycle.current.id) return;
-      setSummary(data.byMonth ? { ...data, byMonth: monthlyTimeline(data.byMonth, selection) } : data);
+      setSummary(isSecretary ? data : { ...data, byMonth: monthlyTimeline(data.byMonth, selection) });
       setAppliedFilters(selection);
       setGeneratedAt(new Date());
     } catch (err) {

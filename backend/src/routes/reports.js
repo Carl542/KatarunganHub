@@ -5,9 +5,19 @@ import { ELIGIBLE_OFFICIAL_ROLES } from "../lib/luponMembership.js";
 
 const router = Router();
 const pageSize = 500;
-const monthKey = new Intl.DateTimeFormat("en-CA", {
+const filingMonthFormat = new Intl.DateTimeFormat("en", {
   timeZone: "Asia/Manila", year: "numeric", month: "2-digit",
 });
+
+function filingMonth(value) {
+  if (typeof value !== "string" || !value) return null;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  const parts = filingMonthFormat.formatToParts(timestamp);
+  const year = parts.find((part) => part.type === "year").value;
+  const month = parts.find((part) => part.type === "month").value;
+  return `${year.padStart(4, "0")}-${month}`;
+}
 
 function manilaDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -120,8 +130,9 @@ router.get(
         if (row.complainant_id) addIdentity(complainants, row.complainant_id, row.complainant?.full_name || "Name not recorded", row.id);
         else increment(byProponent, "Complainant not recorded");
       }
-      if (!secretary && row.filed_at) {
-        increment(byMonth, monthKey.format(new Date(row.filed_at)));
+      if (!secretary) {
+        const month = filingMonth(row.filed_at);
+        if (month) increment(byMonth, month);
       }
       if (row.status === "Closed") closed += 1;
     }

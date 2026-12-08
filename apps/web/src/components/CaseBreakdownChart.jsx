@@ -4,6 +4,7 @@ import { PieChart, Pie, Cell, LabelList, ResponsiveContainer, Tooltip } from "re
 import { tooltipStyle } from "@/lib/chartTheme";
 
 const DEFAULT_COLORS = ["#0038a8", "#c9a227", "#3f6b4b", "#c8102e", "#786956", "#9c6b1f"];
+const percent = new Intl.NumberFormat("en-PH", { style: "percent", maximumFractionDigits: 1 });
 
 export function DeltaBadge({ value, label = "pp", trend = "up" }) {
   const isUp = trend === "up" || value > 0;
@@ -32,6 +33,7 @@ export default function CaseBreakdownChart({
   centerTotal,
   activeCount,
   layout,
+  showPercentages = false,
 }) {
   const rows = Object.entries(data).map(([channel, share], idx) => ({
     name: channel,
@@ -116,7 +118,9 @@ export default function CaseBreakdownChart({
               <div key={r.name} className={`flex items-center gap-2 ${layout?.legendItem || (showCenter ? "text-sm rounded-md bg-muted/60 px-2.5 py-1.5" : "text-xs")}`}>
                 <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: r.fill }} aria-hidden="true" />
                 <span className={`text-foreground font-medium ${showCenter ? "min-w-0 wrap-break-word" : "truncate"}`}>{r.name}{showCenter ? "" : ":"}</span>
-                <span className={`font-bold text-foreground ${showCenter ? "ml-auto tabular-nums" : ""}`}>{r.share}</span>
+                <span className={`font-bold text-foreground ${showCenter ? "ml-auto tabular-nums" : ""} ${showPercentages ? "shrink-0" : ""}`}>
+                  {r.share}{showPercentages && ` (${percent.format(r.share / total)})`}
+                </span>
               </div>
             ))}
           </div>}

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
+import { PUNONG_CASES_API, SECRETARY_CASE_FILTERS, punongCaseGroup } from "@/lib/secretaryCaseSummary";
 import Icon from "@/components/Icon";
 import LuponCaseRecords from "./LuponCaseRecords";
 import SecretaryCaseRecords from "./SecretaryCaseRecords";
@@ -19,19 +21,26 @@ const STATUS_COLOR = {
 export default function CasesPage() {
   const profile = useCurrentProfile();
   if (profile?.role === "lupon") return <LuponCaseRecords />;
-  return profile?.role === "secretary" ? <SecretaryCaseRecords /> : <StaffCases profile={profile} />;
+  return profile?.role === "secretary" ? <SecretaryCaseRecords /> : <PunongCases profile={profile} />;
 }
 
-function StaffCases({ profile }) {
+function PunongCases({ profile }) {
+  const initialGroup = useSearchParams().get("group");
+  return <StaffCases key={initialGroup} profile={profile} initialGroup={initialGroup} />;
+}
+
+function StaffCases({ profile, initialGroup }) {
   const [cases, setCases] = useState([]);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState(
+    typeof initialGroup === "string" && Object.hasOwn(SECRETARY_CASE_FILTERS, initialGroup) ? initialGroup : "all",
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch("/complaints")
+    apiFetch(PUNONG_CASES_API)
       .then(setCases)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -51,11 +60,7 @@ function StaffCases({ profile }) {
         ? Boolean(c.pangkatPosition)
         : c.type === typeFilter;
 
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "in_progress"
-        ? c.status === "Under Mediation" || c.status === "Active"
-        : c.status === statusFilter);
+    const matchesStatus = statusFilter === "all" || statusFilter === punongCaseGroup(c);
 
     return matchesQuery && matchesType && matchesStatus;
   });
@@ -87,10 +92,7 @@ function StaffCases({ profile }) {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary text-sm font-medium"
               >
-                <option value="all">All Statuses</option>
-                <option value="New">New (Intake)</option>
-                <option value="in_progress">In Progress</option>
-                <option value="Closed">Closed / Resolved</option>
+                {Object.entries(SECRETARY_CASE_FILTERS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
 
               <div className="relative w-full sm:w-64">

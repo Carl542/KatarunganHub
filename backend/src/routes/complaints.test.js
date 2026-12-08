@@ -72,6 +72,32 @@ function buildTestApp(user) {
   return app;
 }
 
+describe("Punong Barangay dashboard", () => {
+  it.each(["admin", "secretary", "lupon", "complainant", "respondent"])("denies the %s role before querying cases", async (role) => {
+    mockSelectCount.mockClear();
+    const response = await request(buildTestApp({ role })).get("/complaints/punong-dashboard?hearings=true");
+    expect(response.status).toBe(403);
+    expect(mockSelectCount).not.toHaveBeenCalled();
+  });
+
+  it("returns all pages with attendance evidence and minimal fields", async () => {
+    const firstPage = Array.from({ length: 500 }, (_, id) => ({ id: String(id) }));
+    const finalCase = { id: "last", hearings: [{ id: "hearing", attendance: [{ complaint_id: "last" }] }] };
+    const range = vi.fn().mockResolvedValueOnce({ data: firstPage }).mockResolvedValueOnce({ data: [finalCase] });
+    const query = { order: vi.fn(() => query), range };
+    mockSelectCount.mockClear();
+    mockSelectCount.mockReturnValue(query);
+    const response = await request(buildTestApp({ role: "punong" })).get("/complaints/punong-dashboard?hearings=true");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.body).toEqual([...firstPage, finalCase]);
+    expect(range.mock.calls).toEqual([[0, 499], [500, 999]]);
+    expect(mockSelectCount).toHaveBeenCalledWith(expect.stringContaining("attendance:attendance_records("));
+    expect(mockSelectCount).not.toHaveBeenCalledWith(expect.stringMatching(/narrative|phone_number|conflict_notes/));
+  });
+});
+
 describe("POST /complaints/track", () => {
   beforeEach(() => {
     mockSelectCount.mockReset();

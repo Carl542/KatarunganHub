@@ -1,4 +1,5 @@
 export const SECRETARY_CASES_API = "/complaints/secretary-dashboard";
+export const PUNONG_CASES_API = "/complaints/punong-dashboard";
 export const SECRETARY_CASE_FILTERS = {
   all: "All Statuses", new: "New Cases", ongoing: "Ongoing Cases", closed: "Closed Cases", unclassified: "Unclassified cases",
 };
@@ -9,6 +10,11 @@ export function secretaryCaseGroup(status) {
   if (status === "New") return "new";
   if (status === "Closed") return "closed";
   return ongoingStatuses.has(status) ? "ongoing" : "unclassified";
+}
+
+export function punongCaseGroup({ type, status }) {
+  if (type === "Non-Lupon" && status?.trim().toLowerCase() === "referred to court") return "ongoing";
+  return secretaryCaseGroup(status);
 }
 
 const dayMs = 86400000;
@@ -37,7 +43,7 @@ function firstRecordedMediation(caseRecord, now) {
   return null;
 }
 
-export function summarizeSecretaryCases(cases, now = new Date()) {
+export function summarizeSecretaryCases(cases, now = new Date(), caseGroup = ({ status }) => secretaryCaseGroup(status)) {
   const counts = { new: 0, ongoing: 0, closed: 0, unclassified: 0 };
   const byStatus = Object.create(null);
   const manilaNow = new Date(now.getTime() + manilaOffset);
@@ -49,7 +55,7 @@ export function summarizeSecretaryCases(cases, now = new Date()) {
   const hearings = [];
   const attention = [];
   for (const record of cases) {
-    const group = secretaryCaseGroup(record.status);
+    const group = caseGroup(record);
     counts[group]++;
     const status = record.status || "Status missing";
     byStatus[status] = (byStatus[status] || 0) + 1;

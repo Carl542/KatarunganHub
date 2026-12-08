@@ -2,282 +2,218 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiFetch } from "@/lib/apiClient";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import DonutChart from "@/components/DonutChart";
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CaseBreakdownChart from "@/components/CaseBreakdownChart";
-import StatCard from "@/components/StatCard";
+import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
-import { tooltipStyle, lineCursorStroke } from "@/lib/chartTheme";
+import StatCard from "@/components/StatCard";
+import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
+import { barCursorFill, CASE_STATUS_COLORS, tooltipStyle } from "@/lib/chartTheme";
+import { apiFetch } from "@/lib/apiClient";
+import { PUNONG_CASES_API, SECRETARY_CASES_API, punongCaseGroup, summarizeSecretaryCases } from "@/lib/secretaryCaseSummary";
+import styles from "./SecretaryOverview.module.css";
 
-const MEDIATION_PERIOD_DAYS = 15; // Katarungang Pambarangay statutory mediation period (RA 7160 Sec. 410)
-
-const STATUS_COLOR = {
-  Closed: "text-accent",
-  Active: "text-warning",
-  "Under Mediation": "text-warning",
-  New: "text-primary",
+const CASES_URL = "/dashboard/cases";
+const SCHEDULES_URL = "/dashboard/schedules";
+const hearingTime = new Intl.DateTimeFormat("en-PH", {
+  month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila",
+});
+const deadlineDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
+const statusLayout = {
+  body: styles.statusLayout,
+  plot: styles.statusPlot,
+  legend: styles.statusLegend,
+  legendItem: styles.statusLegendItem,
+  emptyRing: styles.emptyRing,
 };
 
-function lastNMonths(n) {
-  const now = new Date();
-  const out = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    out.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString("en-PH", { month: "short" }) });
-  }
-  return out;
+function Action({ href, icon, primary = false, children }) {
+  return (
+    <Link href={href} className={`admin-button ${styles.action} ${primary ? `admin-button-primary ${styles.primary}` : "admin-button-secondary"}`}>
+      {icon && <Icon name={icon} />}{children}
+    </Link>
+  );
 }
 
-export default function CaseOverview() {
-  const [cases, setCases] = useState(null);
-  const [upcoming, setUpcoming] = useState([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const fetchOverview = () => {
-    setLoading(true);
-    setError("");
-    Promise.all([apiFetch("/complaints"), apiFetch("/schedules")])
-      .then(([complaints, schedules]) => {
-        setCases(complaints);
-        setUpcoming(schedules.filter((s) => new Date(s.scheduled_at) >= new Date()).slice(0, 5));
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetchOverview();
-  }, []);
-
-  if (loading) return <p className="text-foreground-muted">Loading overview…</p>;
-  if (error)
-    return (
-      <div className="bg-rose-50 border border-rose-200 rounded-md p-6 max-w-xl my-4 flex flex-col gap-3">
-        <div className="flex items-center gap-2 text-rose-800 font-semibold text-base">
-          <Icon name="alert-circle" className="w-5 h-5 shrink-0 text-rose-600" />
-          <span>Server Connection Issue</span>
-        </div>
-        <p className="text-sm text-rose-700">
-          {error.includes("Failed to fetch")
-            ? "Could not reach the backend server API. If the server was sleeping (Render free tier), it may take 20-30 seconds to wake up."
-            : error}
-        </p>
-        <button
-          onClick={fetchOverview}
-          className="self-start px-4 py-2 bg-rose-700 text-white font-medium text-sm rounded-md hover:bg-rose-800 transition-colors shadow-sm flex items-center gap-2"
-        >
-          <Icon name="refresh-cw" className="w-4 h-4" />
-          Retry Connection
-        </button>
+function Panel({ title, action, children }) {
+  return (
+    <section className={`admin-panel ${styles.card}`}>
+      <div className={styles.panelHeader}>
+        <h2 className="font-display text-lg font-semibold">{title}</h2>
+        {action}
       </div>
-    );
+      {children}
+    </section>
+  );
+}
 
-  const pending = cases.filter((c) => c.status === "New").length;
-  // "Under Mediation" (Lupon) and "Active" (Non-Lupon) are the two statuses a
-  // case can carry once it's past intake and not yet closed. They're
-  // different processes under the hood, so this card is labeled "In
-  // Progress" rather than "Under Mediation" — Non-Lupon cases are never
-  // actually mediated.
-  const inProgress = cases.filter((c) => c.status === "Under Mediation" || c.status === "Active").length;
-  const resolved = cases.filter((c) => c.status === "Closed").length;
-
-  const byStatus = {};
-  for (const c of cases) byStatus[c.status] = (byStatus[c.status] || 0) + 1;
-
-  const months = lastNMonths(6);
-  const perMonth = months.map(({ key, label }) => ({
-    label,
-    count: cases.filter((c) => {
-      const d = new Date(c.filed_at);
-      return `${d.getFullYear()}-${d.getMonth()}` === key;
-    }).length,
-  }));
-
-  const priority = cases
-    // The 15-day statutory mediation period only applies to cases actually
-    // covered by the Katarungang Pambarangay process. Non-Lupon cases are
-    // referred straight to the proper office/court and were never on this
-    // clock, so they must not compete for "priority" here.
-    .filter((c) => c.status !== "Closed" && c.type === "Lupon")
-    .map((c) => {
-      const daysElapsed = Math.floor((Date.now() - new Date(c.filed_at)) / 86400000);
-      return { ...c, daysLeft: MEDIATION_PERIOD_DAYS - daysElapsed };
-    })
-    .sort((a, b) => a.daysLeft - b.daysLeft)
-    .slice(0, 5);
-
-  const recentCases = [...cases].sort((a, b) => new Date(b.filed_at) - new Date(a.filed_at)).slice(0, 5);
+function MonthlyCases({ rows }) {
+  const maxCount = Math.max(1, ...rows.map(({ count }) => count));
+  const targetStep = Math.max(1, maxCount / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const step = [1, 2, 5, 10].map((multiplier) => multiplier * magnitude).find((value) => value >= targetStep);
+  const intervals = Math.ceil(maxCount / step);
+  const ticks = Array.from({ length: intervals + 1 }, (_, index) => index * step);
 
   return (
-    <div>
-      <div className="bg-white/90 rounded-sm border border-border p-4 mb-4 flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="font-display text-base font-semibold">Quick Actions</h2>
-          <p className="text-xs text-foreground-muted">Shortcuts for case registration, scheduling, and management.</p>
+    <section className={`admin-panel ${styles.card} ${styles.monthly}`}>
+      <h2 className="font-display text-lg font-semibold">Cases per Month</h2>
+      <p className="mt-1 text-sm text-foreground-muted">Case filings in the last six months.</p>
+      <div className={styles.monthlyPlot}>
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <BarChart accessibilityLayer data={rows} margin={{ top: 18, right: 6, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="#e5dfd3" vertical={false} />
+            <XAxis dataKey="label" interval={0} height={24} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
+            <YAxis allowDecimals={false} domain={[0, intervals * step]} ticks={ticks} interval={0} width={Math.max(32, String(intervals * step).length * 7 + 10)} tickLine={false} tick={{ fontSize: 12, fill: "#786956" }} />
+            <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+            <Bar dataKey="count" name="Cases filed" fill="#0038a8" radius={[4, 4, 0, 0]} maxBarSize={44} minPointSize={1} isAnimationActive={false}>
+              <LabelList dataKey="count" position="top" fill="#1e2a3f" fontSize={13} fontWeight={700} />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+        <p className="sr-only">{rows.map(({ label, count }) => `${label}: ${count}`).join(", ")}</p>
+      </div>
+    </section>
+  );
+}
+
+function RecentCases({ cases }) {
+  return (
+    <Panel title="Recent Cases" action={<Action href={CASES_URL}>View All <Icon name="arrow-right" /></Action>}>
+      {cases.length === 0 ? <p className={styles.empty}>No cases yet.</p> : (
+        <ul className={styles.list}>
+          {cases.map((record) => (
+            <li key={record.id}>
+              <Link href={`${CASES_URL}/${record.id}`} className={styles.rowLink}>
+                <span className="min-w-0">
+                  <span className="ref-number block font-semibold text-primary">{record.reference_number}</span>
+                  <span className="mt-0.5 block text-foreground-muted">{record.title}</span>
+                </span>
+                <span className={styles.rowBadge}><SecretaryCaseStatus status={record.status} /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function SchedulePanel({ schedules, punong }) {
+  return (
+    <Panel title="Upcoming Hearings" action={<Action href={SCHEDULES_URL}>View Calendar <Icon name="arrow-right" /></Action>}>
+      {schedules.length === 0 ? <p className={styles.empty}>{punong ? <span className="flex items-center gap-2 text-sm">
+        <Icon name="calendar" className="size-4 shrink-0 text-primary" /> No upcoming hearings.
+      </span> : "Nothing scheduled."}</p> : (
+        <ul className={styles.list}>
+          {schedules.map((schedule) => (
+            <li key={schedule.id}>
+              <Link href={`${CASES_URL}/${schedule.complaint_id}`} className={styles.rowLink}>
+                <span className="min-w-0">
+                  <span className="block font-medium">{schedule.type}</span>
+                  <span className="ref-number block text-xs text-foreground-muted">{schedule.reference_number}</span>
+                </span>
+                <time dateTime={schedule.scheduled_at} className="text-xs text-foreground-muted">{hearingTime.format(new Date(schedule.scheduled_at))}</time>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function AttentionPanel({ cases }) {
+  return (
+    <Panel title="Cases Requiring Attention">
+      <p className={styles.panelNote}>Mediation deadlines within five days or overdue, based on recorded first meetings.</p>
+      {cases.length === 0 ? <p className={styles.empty}>No verified deadlines are due soon or overdue.</p> : (
+        <ul className={styles.list}>
+          {cases.map((record) => (
+            <li key={record.id}>
+              <Link href={`${CASES_URL}/${record.id}`} className={styles.rowLink}>
+                <span className="min-w-0">
+                  <span className="ref-number block font-semibold text-primary">{record.reference_number}</span>
+                  <time dateTime={record.deadline} className="block text-xs text-foreground-muted">Due {deadlineDate.format(new Date(record.deadline))}</time>
+                </span>
+                <span className={`${styles.badge} ${record.daysLeft < 0 ? styles.overdue : styles.active}`}>
+                  {record.daysLeft < 0 ? "Overdue" : record.daysLeft === 0 ? "Due today" : `Due in ${record.daysLeft} day${record.daysLeft === 1 ? "" : "s"}`}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+export default function CaseOverview({ role = "secretary" }) {
+  const punong = role === "punong";
+  const endpoint = punong ? PUNONG_CASES_API : SECRETARY_CASES_API;
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    apiFetch(`${endpoint}?hearings=true`)
+      .then((cases) => { if (current) setResult({ cases }); })
+      .catch(() => { if (current) setResult({ error: true }); });
+    return () => { current = false; };
+  }, [attempt, endpoint]);
+
+  if (!result) return <p role="status" className="text-foreground-muted">Loading overview…</p>;
+  if (result.error) return <div role="alert" className={styles.classificationNote}>
+    <span>Could not load the {punong ? "Punong Barangay" : "Secretary"} Dashboard.</span>
+    <button type="button" className="admin-button admin-button-secondary" onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Retry</button>
+  </div>;
+
+  const { total, counts, byStatus, perMonth, recentCases, upcoming, attention } = summarizeSecretaryCases(
+    result.cases, undefined, punong ? punongCaseGroup : undefined,
+  );
+  const statusColors = Object.keys(byStatus).map((status, index) =>
+    Object.hasOwn(CASE_STATUS_COLORS, status) ? CASE_STATUS_COLORS[status] : CHART_COLORS[index % CHART_COLORS.length]);
+
+  return (
+    <div className={styles.overview}>
+      <section className={`admin-panel ${styles.card} ${styles.quickActions}`} aria-labelledby="case-quick-actions">
+        {punong ? <div>
+          <h2 id="case-quick-actions" className="font-display text-lg font-semibold">Quick Actions</h2>
+          <p className="mt-1 text-sm text-foreground-muted">Schedule a hearing or open the Lupon Directory.</p>
+        </div> : <h2 id="case-quick-actions" className="font-display text-lg font-semibold">Quick Actions</h2>}
+        <div className={styles.actions}>
+          {!punong && <Action href={`${CASES_URL}/register`} primary icon="plus">Register New Case</Action>}
+          <Action href={punong ? `${SCHEDULES_URL}?new=1` : SCHEDULES_URL} primary={punong} icon="calendar">Schedule Hearing</Action>
+          <Action href="/dashboard/lupon-members" icon="users">Lupon Directory</Action>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <Link
-            href="/dashboard/schedules"
-            className="border border-border bg-white text-foreground rounded-sm hover:bg-muted transition-colors min-h-10 px-4 py-2 text-sm font-medium flex items-center gap-2"
-          >
-            <Icon name="calendar" className="w-4 h-4 text-primary" />
-            Schedule Hearing
-          </Link>
-          <Link
-            href="/dashboard/lupon-members"
-            className="border border-border bg-white text-foreground rounded-sm hover:bg-muted transition-colors min-h-10 px-4 py-2 text-sm font-medium flex items-center gap-2"
-          >
-            <Icon name="users" className="w-4 h-4 text-primary" />
-            Lupon Directory
-          </Link>
+      </section>
+
+      <section aria-label="Case totals">
+        <div className={styles.metrics}>
+          <StatCard admin label="Total Cases" value={total} href={CASES_URL} icon="clipboard-list" color="primary" />
+          <StatCard admin label="New Cases" value={counts.new} href={`${CASES_URL}?group=new`} icon="file-text" color="primary" />
+          <StatCard admin label="Ongoing Cases" value={counts.ongoing} href={`${CASES_URL}?group=ongoing`} icon="info" color="brass" />
+          <StatCard admin label="Closed Cases" value={counts.closed} href={`${CASES_URL}?group=closed`} icon="check-circle" color="accent" />
+        </div>
+        {counts.unclassified > 0 && (
+          <p className={styles.classificationNote}>
+            <Icon name="info" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span><Link href={`${CASES_URL}?group=unclassified`} className="font-semibold text-primary underline">{counts.unclassified} unclassified {counts.unclassified === 1 ? "case" : "cases"}</Link> included in Total Cases. Their recorded status needs review.</span>
+          </p>
+        )}
+      </section>
+
+      <div className={styles.columns}>
+        <MonthlyCases rows={perMonth} />
+        <div className={styles.statusChart}>
+          <CaseBreakdownChart title="Cases by Status" subtitle="Current status for all cases." data={byStatus} centerTotal={total} colors={statusColors} deltaValue={null} layout={statusLayout} showPercentages={punong} />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <StatCard label="Total Cases" value={cases.length} href="/dashboard/cases" icon="clipboard-list" color="primary" />
-        <StatCard label="Pending Cases" value={pending} href="/dashboard/cases" icon="file-text" color="warning" />
-        <StatCard label="In Progress" value={inProgress} href="/dashboard/cases" icon="info" color="brass" />
-        <StatCard label="Resolved Cases" value={resolved} href="/dashboard/cases" icon="check-circle" color="accent" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4 items-stretch">
-        <div className="bg-white/90 rounded-sm border border-border p-5 flex flex-col justify-between shadow-xs">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Cases per month</h2>
-            <p className="text-xs text-foreground-muted mt-0.5 mb-3">Monthly case filing volume</p>
-          </div>
-          <div className="w-full flex-1 min-h-[220px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={perMonth}>
-                <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#786956" }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#786956" }} />
-                <Tooltip {...tooltipStyle} cursor={{ stroke: lineCursorStroke }} />
-                <Line type="monotone" dataKey="count" stroke="#3f6b4b" strokeWidth={2.5} dot={{ r: 4 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <CaseBreakdownChart
-          title="Cases by status"
-          subtitle="Breakdown by workflow stage"
-          data={byStatus}
-          deltaValue={cases.length > 0 ? Math.round((resolved / cases.length) * 100) : 0}
-          deltaLabel="% Resolved"
-        />
-
-        <div className="bg-white/90 rounded-sm border border-border">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-            <h2 className="font-display text-lg font-semibold">Recent cases</h2>
-            <Link href="/dashboard/cases" className="text-sm text-primary font-medium hover:underline">
-              View all
-            </Link>
-          </div>
-          {recentCases.length === 0 && <p className="text-foreground-muted px-5 py-4">No cases yet.</p>}
-          {recentCases.length > 0 && (
-            <ul>
-              {recentCases.map((c) => (
-                <li key={c.id} className="border-t border-border first:border-t-0">
-                  <Link
-                    href={`/dashboard/cases/${c.id}`}
-                    className="flex items-start justify-between gap-3 px-5 py-2.5 text-sm hover:bg-muted transition-colors"
-                  >
-                    <span className="min-w-0 leading-tight">
-                      <span className="ref-number text-primary block">{c.reference_number}</span>
-                      <span className="text-foreground-muted truncate block text-xs mt-0.5">{c.title}</span>
-                    </span>
-                    <span className={`stamp shrink-0 ${STATUS_COLOR[c.status] || "text-foreground-muted"}`}>{c.status}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white/90 rounded-sm border border-border">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-            <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-              <span className="w-7 h-7 rounded-sm bg-[#e3eaf7] text-[#0038a8] flex items-center justify-center shrink-0">
-                <Icon name="calendar" className="w-4 h-4" />
-              </span>
-              Upcoming Mediation Schedule
-            </h2>
-            <Link href="/dashboard/schedules" className="text-sm text-primary font-medium hover:underline">
-              View calendar
-            </Link>
-          </div>
-          {upcoming.length === 0 && <p className="text-foreground-muted px-5 py-4">Nothing scheduled.</p>}
-          {upcoming.length > 0 && (
-            <ul>
-              {upcoming.map((s) => (
-                <li key={s.id} className="border-t border-border first:border-t-0">
-                  <Link
-                    href={`/dashboard/cases/${s.complaint_id}`}
-                    className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-muted transition-colors"
-                  >
-                    <span className="w-8 h-8 rounded-sm bg-[#e3eaf7] text-[#0038a8] flex items-center justify-center shrink-0">
-                      <Icon name="calendar" className="w-4 h-4" />
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block">{s.type}</span>
-                      {s.complaint?.reference_number && (
-                        <span className="ref-number text-foreground-muted text-xs block">
-                          {s.complaint.reference_number}
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-foreground-muted whitespace-nowrap">
-                      {new Date(s.scheduled_at).toLocaleString("en-PH", {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="bg-white/90 rounded-sm border border-border">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-            <h2 className="font-display text-lg font-semibold">Priority cases</h2>
-            <span className="text-xs text-foreground-muted" title="Statutory mediation period under RA 7160 Sec. 410">
-              15-day KP deadline
-            </span>
-          </div>
-          {priority.length === 0 && <p className="text-foreground-muted px-5 py-4">No active cases.</p>}
-          {priority.length > 0 && (
-            <ul>
-              {priority.map((c) => (
-                <li key={c.id} className="border-t border-border first:border-t-0">
-                  <Link
-                    href={`/dashboard/cases/${c.id}`}
-                    className="flex items-center justify-between px-5 py-3 text-sm hover:bg-muted transition-colors"
-                  >
-                    <span className="ref-number">{c.reference_number}</span>
-                    <span
-                      className={
-                        c.daysLeft <= 2
-                          ? "stamp text-danger"
-                          : c.daysLeft <= 5
-                          ? "stamp text-warning"
-                          : "text-foreground-muted"
-                      }
-                    >
-                      {c.daysLeft < 0 ? "Overdue" : `${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"} left`}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+      <div className={styles.casePanels}>
+        <RecentCases cases={recentCases} />
+        <div className={styles.followUpPanels}>
+          <SchedulePanel schedules={upcoming} punong={punong} />
+          <AttentionPanel cases={attention} />
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
@@ -118,6 +119,15 @@ const emptyForm = { caseId: "", type: "", scheduledAt: "", venue: "Barangay Hall
 
 export default function SchedulesPage() {
   const profile = useCurrentProfile();
+  return profile?.role === "punong" ? <PunongSchedules profile={profile} /> : <ScheduleCalendar profile={profile} />;
+}
+
+function PunongSchedules({ profile }) {
+  const openNew = useSearchParams().get("new") === "1";
+  return <ScheduleCalendar key={String(openNew)} profile={profile} openNew={openNew} />;
+}
+
+function ScheduleCalendar({ profile, openNew = false }) {
   const secretary = profile?.role === "secretary";
   const luponMember = profile?.role === "lupon";
   const canSchedule = STAFF_ROLES.includes(profile?.role) && profile?.role !== "lupon";
@@ -132,7 +142,7 @@ export default function SchedulesPage() {
   const [loadingCases, setLoadingCases] = useState(true);
   const [error, setError] = useState("");
   const [caseError, setCaseError] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(openNew && profile?.role === "punong" && canSchedule);
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);

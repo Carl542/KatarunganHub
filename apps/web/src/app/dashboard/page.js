@@ -3,7 +3,6 @@ import { CurrentProfileProvider } from "@/lib/useCurrentProfile";
 import { ROLES } from "@/lib/roles";
 import AdminOverview from "./AdminOverview";
 import CaseOverview from "./CaseOverview";
-import SecretaryOverview from "./SecretaryOverview";
 import LuponOverview from "./LuponOverview";
 import CitizenOverview from "./CitizenOverview";
 
@@ -37,7 +36,7 @@ export default async function DashboardPage() {
       <>
         <h1 className="mb-1 font-display text-2xl font-semibold sm:text-3xl">Secretary Dashboard</h1>
         <p className="mb-4 max-w-prose text-foreground-muted">Register complaints, coordinate hearings, and track barangay case progress.</p>
-        <SecretaryOverview />
+        <CaseOverview />
       </>
     );
   }
@@ -60,7 +59,7 @@ export default async function DashboardPage() {
       )}
 
       {profile.role === "admin" && <AdminOverview />}
-      {isCaseStaff && <CurrentProfileProvider profile={profile}><CaseOverview /></CurrentProfileProvider>}
+      {isCaseStaff && <CaseOverview role="punong" />}
       {isCitizen && <CurrentProfileProvider profile={profile}><CitizenOverview /></CurrentProfileProvider>}
     </>
   );

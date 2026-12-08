@@ -216,7 +216,7 @@ router.get("/", requireAuth, requireRole("punong", "secretary", "lupon", "compla
   res.json(data);
 });
 
-router.get("/secretary-dashboard", requireAuth, requireRole("secretary"), async (req, res) => {
+async function staffDashboardCases(req, res) {
   res.set("Cache-Control", "no-store");
   const baseFields = "id, reference_number, title, type, status, workflow_stage, filed_at";
   const hearingFields = "hearings:mediation_schedules(id,type,status,scheduled_at,attendance:attendance_records(complaint_id,complainant_attendance,respondent_attendance,created_at))";
@@ -232,7 +232,10 @@ router.get("/secretary-dashboard", requireAuth, requireRole("secretary"), async 
     cases.push(...data);
     if (data.length < batchSize) return res.json(cases);
   }
-});
+}
+
+router.get("/secretary-dashboard", requireAuth, requireRole("secretary"), staffDashboardCases);
+router.get("/punong-dashboard", requireAuth, requireRole("punong"), staffDashboardCases);
 
 router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "complainant", "respondent"), async (req, res) => {
   const supabase = getSupabaseClient();

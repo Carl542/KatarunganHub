@@ -19,8 +19,7 @@ function stepState(step, stage, logs, stages, canShowSkipped) {
   return stages.indexOf(stage) > Math.max(...indexes) ? "Not recorded" : "Pending";
 }
 
-export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
-  const workflow = caseData.secretaryWorkflow;
+export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated, member = false, workflow = caseData.secretaryWorkflow }) {
   const nonLupon = caseData.type === "Non-Lupon";
   const stages = nonLupon ? NON_LUPON_STAGES : LUPON_STAGES;
   const displaySteps = nonLupon ? NON_LUPON_DISPLAY_STEPS : LUPON_DISPLAY_STEPS;
@@ -67,6 +66,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
   return <div className={`${styles.stack} ${styles.workflow}`}>
     <section className={`admin-panel ${styles.card} ${styles.stepper}`}>
       <h2 className={styles.workflowHeading}>Case Workflow</h2>
+      {member && !choices.length && <p className={styles.workflowEmpty}>Track the progress of your assigned case</p>}
       <ol className={nonLupon ? `${styles.steps} ${styles.nonLuponSteps}` : styles.steps}>
         {displaySteps.map((step, index) => {
           const state = stepState(step, stage, transitions, stages, !nonLupon || stage === "Closed");
@@ -78,7 +78,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
       </ol>
     </section>
 
-    <div className={styles.workflowColumns}>
+    <div className={styles.workflowColumns} data-read-only={member && !choices.length ? "true" : undefined}>
       <div className={styles.workflowContext}>
         <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-stage-heading">
           <h2 id="workflow-stage-heading" className={styles.workflowHeading}>Current Stage</h2>
@@ -104,7 +104,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
         </section>
       </div>
 
-      <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-transition-heading">
+      {(!member || choices.length > 0) && <section className={`admin-panel ${styles.card}`} aria-labelledby="workflow-transition-heading">
         <h2 id="workflow-transition-heading" className={styles.workflowHeading}>Record Workflow Transition</h2>
         {choices.length ? <form onSubmit={record} className={styles.workflowForm}>
           <label>Outcome<select required value={outcome} disabled={saving} onChange={(event) => setOutcome(event.target.value)}>
@@ -121,7 +121,7 @@ export default function SecretaryCaseWorkflow({ caseData, stage, onUpdated }) {
             {saving ? "Recording…" : "Record Transition"}
           </button>
         </form> : <p className={styles.workflowEmpty}>No transitions are available for this case.</p>}
-      </section>
+      </section>}
     </div>
   </div>;
 }

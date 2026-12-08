@@ -12,7 +12,7 @@ const ROUTE_ROLES = {
   "/dashboard/cases": CASE_STAFF_ROLES,
   "/dashboard/cases/register": ["secretary"],
   "/dashboard/cases/[id]": [...CASE_STAFF_ROLES, ...CITIZEN_ROLES],
-  "/dashboard/cases/[id]/print": CASE_STAFF_ROLES,
+  "/dashboard/cases/[id]/print": ["punong", "secretary"],
   "/dashboard/schedules": CASE_STAFF_ROLES,
   "/dashboard/lupon-members": STAFF_ROLES,
   "/dashboard/reports": ["admin", "punong", "secretary"],

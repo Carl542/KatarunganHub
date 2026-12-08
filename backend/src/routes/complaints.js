@@ -250,7 +250,14 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
     try {
       const access = await luponCaseAccess(supabase, req.user.id, data.id);
       if (!access.assigned) return res.status(403).json({ error: "This case is not assigned to you." });
-      return res.json({ ...data, pangkatPosition: access.position });
+      const workflow = workflowModuleFor(data.type);
+      const stage = data.type === "Lupon" ? data.workflow_stage || workflow.STAGES[0]
+        : data.type === "Non-Lupon" ? nonLuponWorkflow.resolveStage(data) : null;
+      const outcomes = data.type === "Lupon" && data.status !== "Closed" && access.position === "chairperson"
+        && workflow.canActOnStage(stage, req.user.role)
+        ? workflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: workflow.getNextStage(stage, outcome) }))
+        : [];
+      return res.json({ ...data, pangkatPosition: access.position, luponWorkflow: { stage, outcomes } });
     } catch {
       return res.status(500).json({ error: "Could not verify case assignment." });
     }
@@ -324,6 +331,20 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
 
   if (fetchError || !existing) return res.status(404).json({ error: "Case not found" });
 
+  if (req.user.role === "lupon") {
+    if (existing.type !== "Lupon" || existing.status === "Closed" || !luponWorkflow.canActOnStage(existing.workflow_stage, "lupon")) {
+      return res.status(403).json({ error: "You cannot record a transition for this case." });
+    }
+    try {
+      const access = await luponCaseAccess(supabase, req.user.id, req.params.id);
+      if (access.position !== "chairperson") {
+        return res.status(403).json({ error: "You cannot record a transition for this case." });
+      }
+    } catch {
+      return res.status(500).json({ error: "Could not verify case assignment." });
+    }
+  }
+
   if (existing.type === "Pending classification") {
     return res.status(409).json({ error: "Classify the case before recording workflow transitions." });
   }
@@ -334,17 +355,6 @@ router.patch("/:id/workflow", requireAuth, requireRole("punong", "secretary", "l
 
   if (!workflow.canActOnStage(currentStage, req.user.role)) {
     return res.status(403).json({ error: `${req.user.role} cannot act on stage "${currentStage}"` });
-  }
-
-  if (req.user.role === "lupon") {
-    try {
-      const access = await luponCaseAccess(supabase, req.user.id, req.params.id);
-      if (existing.type !== "Lupon" || access.position !== "chairperson") {
-        return res.status(403).json({ error: "Only the designated Pangkat chairperson can record this transition." });
-      }
-    } catch {
-      return res.status(500).json({ error: "Could not verify case assignment." });
-    }
   }
 
   if (!workflow.getAllowedOutcomes(currentStage).includes(outcome)) {

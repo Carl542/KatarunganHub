@@ -101,7 +101,7 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
         <span aria-hidden="true"><Icon name="lock" /></span>
         <div>
           <h3 id="schedule-restriction-heading">Scheduling unavailable</h3>
-          <p>New schedules are restricted to eligible workflow stages. Existing schedules remain available below.</p>
+          <p>{profile?.role === "lupon" ? "Only the assigned Pangkat chairperson can add Pangkat hearings at an eligible stage." : "New schedules are restricted to eligible workflow stages."} Existing schedules remain available below.</p>
           <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
         </div>
       </aside>}

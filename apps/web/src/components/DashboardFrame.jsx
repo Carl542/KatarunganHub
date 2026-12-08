@@ -86,8 +86,8 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
   const drawer = useRef(null);
   const desktopToggle = useRef(null);
   const activeItem = currentNavItem(navItems, pathname);
-  const secretaryDetails = role === "secretary" && /^\/dashboard\/cases\/(?!register$)[^/]+$/.test(pathname);
-  const currentPage = secretaryDetails ? "Case Details" : activeItem?.label ?? (pathname.startsWith("/dashboard/cases/") ? "Case Details" : "Dashboard");
+  const assignedDetails = ["secretary", "lupon"].includes(role) && /^\/dashboard\/cases\/(?!register$)[^/]+$/.test(pathname);
+  const currentPage = assignedDetails ? "Case Details" : activeItem?.label ?? (pathname.startsWith("/dashboard/cases/") ? "Case Details" : "Dashboard");
   const navigation = { navItems, pathname, activePath: activeItem?.path, barangayName, onSignOut };
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
@@ -182,7 +182,7 @@ export default function DashboardFrame({ navItems, pathname, fullName, initials,
                 <Link href="/dashboard">Dashboard</Link>
                 <Icon name="chevron-right" className="size-3 shrink-0" />
               </>}
-              {secretaryDetails && <><Link href="/dashboard/cases">Cases</Link><Icon name="chevron-right" className="size-3 shrink-0" /></>}
+              {assignedDetails && <><Link href="/dashboard/cases">{role === "lupon" ? "Assigned Cases" : "Cases"}</Link><Icon name="chevron-right" className="size-3 shrink-0" /></>}
               <span aria-current="page">{currentPage}</span>
             </nav>
           </div>

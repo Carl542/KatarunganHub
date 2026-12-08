@@ -77,15 +77,17 @@ export default function CaseDetailsPage({ params }) {
   const hasWorkflow = caseData.type === "Lupon" || caseData.type === "Non-Lupon";
   const isCaseParty = ["complainant", "respondent"].includes(profile?.role);
   const secretary = profile?.role === "secretary";
-  const nonLupon = secretary && caseData.type === "Non-Lupon";
-  const refined = nonLupon || (secretary && caseData.type === "Lupon");
-  const tabs = nonLupon ? NON_LUPON_TABS : TABS;
+  const luponMember = profile?.role === "lupon";
+  const nonLupon = (secretary || luponMember) && caseData.type === "Non-Lupon";
+  const refined = luponMember || nonLupon || (secretary && caseData.type === "Lupon");
+  const tabs = nonLupon || (luponMember && caseData.type !== "Lupon") ? NON_LUPON_TABS : TABS;
   const tab = tabs.includes(selectedTab) ? selectedTab : "Overview";
   const returnTo = searchParams?.get("returnTo");
   const backHref = isCaseParty ? "/dashboard/my-cases"
     : secretary && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
-  const backLabel = isCaseParty ? "Back to My Cases" : "Back to Cases";
-  const stage = caseData.secretaryWorkflow ? caseData.secretaryWorkflow.stage : caseData.workflow_stage;
+  const backLabel = isCaseParty ? "Back to My Cases" : luponMember ? "Back to Assigned Cases" : "Back to Cases";
+  const workflow = luponMember ? caseData.luponWorkflow : caseData.secretaryWorkflow;
+  const stage = workflow ? workflow.stage : caseData.workflow_stage;
 
   function tabKeys(event) {
     const steps = { ArrowLeft: -1, ArrowRight: 1 };
@@ -98,7 +100,7 @@ export default function CaseDetailsPage({ params }) {
   }
 
   return (
-    <div className={refined ? styles.page : "flex flex-col gap-6 max-w-7xl mx-auto pb-12 text-slate-800"}>
+    <div className={refined ? `${styles.page} ${luponMember ? styles.luponMember : ""}` : "flex flex-col gap-6 max-w-7xl mx-auto pb-12 text-slate-800"}>
       {/* Top Title & Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -180,10 +182,14 @@ export default function CaseDetailsPage({ params }) {
       ))}
 
       {tab === "Workflow" && hasWorkflow && (refined
-        ? <SecretaryCaseWorkflow caseData={caseData} stage={stage} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
+        ? <SecretaryCaseWorkflow caseData={caseData} stage={stage} member={luponMember} workflow={workflow} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
+      {tab === "Workflow" && luponMember && !hasWorkflow && <section className={`admin-panel ${styles.card}`}>
+        <h2 className={styles.workflowHeading}>Case Workflow</h2>
+        <p className={styles.workflowEmpty}>Track the progress of your assigned case. No workflow stage has been recorded.</p>
+      </section>}
       {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
-      {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} />}
+      {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} member={luponMember} />}
       {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined || profile?.role === "lupon"} />}
       {tab === "Documents" && <DocumentsTab caseId={id} caseData={caseData} nonLupon={nonLupon} refined={refined} />}
       </div>

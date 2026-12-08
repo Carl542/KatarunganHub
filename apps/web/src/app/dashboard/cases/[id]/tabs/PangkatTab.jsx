@@ -13,7 +13,7 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const CAN_MANAGE_ROLES = ["punong", "secretary"];
 const MEMBER_FIELDS = ["chairpersonId", "secretaryId", "memberId"];
 
-export default function PangkatTab({ caseId, caseData, stage, refined = false }) {
+export default function PangkatTab({ caseId, caseData, stage, refined = false, member = false }) {
   const profile = useCurrentProfile();
   const canManage = CAN_MANAGE_ROLES.includes(profile?.role)
     && (!refined || (stage === "Pangkat formation" && caseData.status !== "Closed"));
@@ -130,7 +130,7 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false })
         <span aria-hidden="true"><Icon name="lock" /></span>
         <div>
           <h3 id="pangkat-restriction-heading">Formation unavailable</h3>
-          <p>A Pangkat can be recorded only during the Pangkat formation stage of an open Lupon case. Formation history is read-only.</p>
+          <p>{member ? "Formation history is read-only for Lupon members." : "A Pangkat can be recorded only during the Pangkat formation stage of an open Lupon case. Formation history is read-only."}</p>
           <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
         </div>
       </aside>}

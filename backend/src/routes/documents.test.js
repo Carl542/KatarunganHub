@@ -256,15 +256,14 @@ describe("documents sub-resource", () => {
     expect(res.status).toBe(404);
   });
 
-  it("allows punong to approve a document", async () => {
-    mockUpdate.mockReturnValue({
-      eq: () => ({
-        select: () => ({
-          single: () =>
-            Promise.resolve({ data: { id: "doc-1", status: "Approved" }, error: null }),
-        }),
+  it("allows punong to approve a document within the requested case", async () => {
+    const lookup = {
+      eq: vi.fn(() => lookup),
+      select: () => ({
+        single: async () => ({ data: { id: "doc-1", status: "Approved" }, error: null }),
       }),
-    });
+    };
+    mockUpdate.mockReturnValue(lookup);
 
     const res = await request(buildTestApp({ id: "p1", role: "punong" })).patch(
       "/complaints/case-1/documents/doc-1"
@@ -272,6 +271,7 @@ describe("documents sub-resource", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("Approved");
+    expect(lookup.eq.mock.calls).toEqual([["id", "doc-1"], ["complaint_id", "case-1"]]);
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "Approved", approved_by: "p1" })
     );

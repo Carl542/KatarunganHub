@@ -56,6 +56,7 @@ function AttendanceBadge({ value, refined }) {
 
 export default function AttendanceTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
+  const member = profile?.role === "lupon";
   const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
     && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "secretary"
       && caseData.type === "Lupon" && caseData.status !== "Closed" && caseData.workflow_stage === "Pangkat conciliation")) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
@@ -102,7 +103,9 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
   const panelIssue = refined && isPangkat && (loadingFormations || formationError || !verifiedPanel);
   const ready = selectedSchedule && form.complainantAttendance && form.respondentAttendance
     && !panelIssue && (!isPangkat || panelMembers.every(({ key }) => pangkatAttendance[key]));
-  const restriction = !canManage ? "Attendance is read-only for this case."
+  const restriction = !canManage ? (member
+    ? "Only the designated Pangkat secretary can record attendance during conciliation on an open case."
+    : "Attendance is read-only for this case.")
     : hearingError ? "Hearing eligibility could not be verified."
     : !availableSchedules.length ? "Recording opens when an eligible hearing for this case has reached its scheduled time."
     : "";
@@ -267,13 +270,15 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
           <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>
           <span className={styles.readOnlyBadge}>Read-only</span>
         </div> : <h2 className={styles.overviewHeading}>Attendance &amp; Proceedings</h2>}
-        <p className="text-sm text-foreground-muted">{historyOnly ? "The Non-Lupon workflow has no hearing-attendance stage. Previously recorded attendance and proceedings remain available." : "Record who attended an eligible hearing and document what took place."}</p>
+        <p className="text-sm text-foreground-muted">{historyOnly ? "The Non-Lupon workflow has no hearing-attendance stage. Previously recorded attendance and proceedings remain available." : member && !canManage
+          ? "View attendance and proceedings recorded for your assigned case."
+          : "Record who attended an eligible hearing and document what took place."}</p>
       </header>}
       {refined && loadingHearings && canManage && <p role="status">Checking eligible hearings…</p>}
-      {refined && !historyOnly && (!loadingHearings || !canManage) && restriction && <aside className={styles.scheduleRestriction} aria-labelledby="attendance-restriction-heading">
-        <span aria-hidden="true"><Icon name="lock" /></span>
+      {refined && !historyOnly && (!loadingHearings || !canManage) && restriction && <aside className={`${styles.scheduleRestriction} ${member && !hearingError ? styles.memberNotice : ""}`} aria-labelledby="attendance-restriction-heading">
+        <span aria-hidden="true"><Icon name={member && !hearingError ? "info" : "lock"} /></span>
         <div>
-          <h3 id="attendance-restriction-heading">Recording unavailable</h3>
+          <h3 id="attendance-restriction-heading">{member && !hearingError ? "Read-only attendance history" : "Recording unavailable"}</h3>
           <p>{restriction}</p>
           <p><strong>Current stage</strong> {stage || "Not recorded"}</p>
           {hearingError && canManage && <button type="button" className="admin-button admin-button-secondary mt-2" onClick={loadHearings}>Retry</button>}
@@ -390,7 +395,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
       )}
 
       {error && <p role="alert" className="text-danger text-sm">{error}</p>}
-      {refined && <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="attendance-history-heading">
+      {refined && <section className={`admin-panel ${styles.scheduleHistory} ${member ? styles.memberHistory : ""}`} aria-labelledby="attendance-history-heading">
         <header>
           <h3 id="attendance-history-heading" className={styles.workflowHeading}>Attendance History</h3>
           {!loading && !historyError && <span className={styles.scheduleCount}>{records.length} {records.length === 1 ? "record" : "records"}</span>}

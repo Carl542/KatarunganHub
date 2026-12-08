@@ -8,12 +8,12 @@ const mockInsert = vi.fn();
 const mockCaseSingle = vi.fn();
 const mockRecordSingle = vi.fn();
 const mockStorageUpload = vi.fn();
-const mockSignedUrl = vi.fn();
+const mockStorageDownload = vi.fn();
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     storage: {
-      from: () => ({ upload: mockStorageUpload, createSignedUrl: mockSignedUrl }),
+      from: () => ({ upload: mockStorageUpload, download: mockStorageDownload }),
     },
     from: (table) => {
       if (table === "attendance_records") {
@@ -55,7 +55,7 @@ describe("attendance sub-resource", () => {
     mockCaseSingle.mockReset();
     mockRecordSingle.mockReset();
     mockStorageUpload.mockReset();
-    mockSignedUrl.mockReset();
+    mockStorageDownload.mockReset();
     mockCaseSingle.mockResolvedValue({
       data: { id: "case-1", complainant_id: "u1", respondent_id: "u2" },
       error: null,
@@ -157,17 +157,21 @@ describe("attendance sub-resource", () => {
   });
 
   it.each([
-    ["case-1", 302],
+    ["case-1", 200],
     ["other-case", 404],
   ])("checks that an attachment belongs to the requested case (%s)", async (complaintId, status) => {
     mockRecordSingle.mockResolvedValue({
       data: { complaint_id: complaintId, attachment_path: "stored-file.png" },
     });
-    mockSignedUrl.mockResolvedValue({ data: { signedUrl: "https://storage.example/snapshot" } });
+    mockStorageDownload.mockResolvedValue({ data: new Blob([png]) });
     const res = await request(buildTestApp({ id: "u1", role: "complainant" }))
       .get("/complaints/case-1/attendance/att-1/attachment");
 
     expect(res.status).toBe(status);
-    expect(mockSignedUrl).toHaveBeenCalledTimes(status === 302 ? 1 : 0);
+    expect(mockStorageDownload).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    if (status === 200) {
+      expect(mockStorageDownload).toHaveBeenCalledWith("stored-file.png");
+      expect(res.headers["content-disposition"]).toMatch(/^attachment;/);
+    }
   });
 });

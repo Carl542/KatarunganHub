@@ -12,6 +12,7 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
 export default function DocumentsTab({ caseId, caseData, nonLupon = false, refined = false }) {
   const profile = useCurrentProfile();
+  const member = profile?.role === "lupon";
   const canManage = STAFF_ROLES.includes(profile?.role)
     && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "secretary"
       && caseData.type === "Lupon" && caseData.status !== "Closed" && caseData.workflow_stage === "Pangkat conciliation"));
@@ -133,7 +134,9 @@ export default function DocumentsTab({ caseId, caseData, nonLupon = false, refin
     <div className={refined ? styles.schedules : "flex flex-col gap-4"}>
       {refined && <header>
         <h2 className={styles.overviewHeading}>Case Documents</h2>
-        <p className="text-sm text-foreground-muted">Prepare draft documents and review attachments recorded for this case.</p>
+        <p className="text-sm text-foreground-muted">{member && !canManage
+          ? "View documents and attachments recorded for your assigned case."
+          : "Prepare draft documents and review attachments recorded for this case."}</p>
       </header>}
       {canManage && (
       <form onSubmit={handleCreate} className={refined ? `admin-panel ${styles.card} ${styles.scheduleForm}` : "bg-white/90 rounded-sm border border-border p-5 flex flex-col gap-3"}>
@@ -186,7 +189,7 @@ export default function DocumentsTab({ caseId, caseData, nonLupon = false, refin
       )}
 
       {error && <p className="text-danger text-sm" role="alert">{error}</p>}
-      {refined ? <section className={`admin-panel ${styles.scheduleHistory}`} aria-labelledby="document-history-heading">
+      {refined ? <section className={`admin-panel ${styles.scheduleHistory} ${member ? styles.memberHistory : ""}`} aria-labelledby="document-history-heading">
         <header>
           <h3 id="document-history-heading" className={styles.workflowHeading}>Document History</h3>
           {!loading && !historyError && <span className={styles.scheduleCount}>{documents.length} {documents.length === 1 ? "record" : "records"}</span>}

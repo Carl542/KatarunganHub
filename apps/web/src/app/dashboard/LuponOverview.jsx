@@ -78,7 +78,7 @@ function summarize(cases, now) {
 }
 
 function Panel({ title, note, link, children }) {
-  return <section className={`admin-panel ${styles.card} min-w-0 p-4`}>
+  return <section className={`admin-panel ${styles.card} min-w-0 p-[20px]`}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h2 className="font-display text-lg font-semibold">{title}</h2>
       {link && <Link href={link} className="text-sm font-semibold text-primary hover:underline">View All &rarr;</Link>}
@@ -88,7 +88,7 @@ function Panel({ title, note, link, children }) {
   </section>;
 }
 
-function CaseRows({ items, empty }) {
+function CaseRows({ items, empty, emptyIcon }) {
   return items.length ? <ul className="mt-2 divide-y divide-border">
     {items.slice(0, 5).map(({ record, key, detail, extra }) => (
       <li key={key ?? record.id}>
@@ -102,11 +102,13 @@ function CaseRows({ items, empty }) {
         </Link>
       </li>
     ))}
-  </ul> : <EmptyState>{empty}</EmptyState>;
+  </ul> : <EmptyState icon={emptyIcon}>{empty}</EmptyState>;
 }
 
-function EmptyState({ children }) {
-  return <p className="mt-2 text-sm text-foreground-muted">{children}</p>;
+function EmptyState({ children, icon }) {
+  return <p className="mt-2 flex items-start gap-2 text-sm text-foreground-muted">
+    {icon && <Icon name={icon} className="mt-0.5 size-4 shrink-0" />}{children}
+  </p>;
 }
 
 export default function LuponOverview() {
@@ -143,49 +145,53 @@ export default function LuponOverview() {
         <StatCard admin label="Ongoing Conciliation" value={overview.ongoing} icon="info" color="brass" />
         <StatCard admin label="Settled Cases" value={overview.settled} icon="check-circle" color="accent" />
       </div>
-      <div className={styles.columns}>
-        <Panel title="Assigned Cases by Month" note="Latest assignment dates over the last six months">
-          <div className="mt-2 h-48 min-w-0" aria-label="Monthly assignment counts">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <BarChart data={overview.perMonth} margin={{ top: 20, right: 8, left: 0, bottom: 0 }} accessibilityLayer>
-                <CartesianGrid vertical={false} stroke="#e5dfd3" />
-                <XAxis dataKey="label" interval={0} tickLine={false} tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} domain={[0, Math.max(1, ...overview.perMonth.map(({ count }) => count))]} width={36} tickLine={false} tick={{ fontSize: 12 }} />
-                <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
-                <Bar dataKey="count" name="Assigned Cases" fill="#0038A8" radius={[4, 4, 0, 0]} maxBarSize={44} minPointSize={1} isAnimationActive={false}>
-                  <LabelList dataKey="count" position="top" fill="#1e2a3f" fontSize={13} fontWeight={700} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <p className="sr-only">{overview.perMonth.map(({ label, count }) => `${label}: ${count}`).join(", ")}</p>
-        </Panel>
-        <Panel title="Assigned Cases by Status">
-          {overview.byStatus.length ? <ul className="mt-3 grid gap-2">
-            {overview.byStatus.map(([status, count]) => <li key={status} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
-              <span className="[overflow-wrap:anywhere]">{status}</span><strong>{count}</strong>
-              <span className="col-span-2 h-2 rounded bg-primary-light"><span className="block h-full rounded" style={{ width: `${count / cases.length * 100}%`, backgroundColor: Object.hasOwn(CASE_STATUS_COLORS, status) ? CASE_STATUS_COLORS[status] : "#786956" }} /></span>
-            </li>)}
-          </ul> : <EmptyState>No case statuses to show.</EmptyState>}
-        </Panel>
-        <Panel title="Recent Assigned Cases" link="/dashboard/cases">
-          <CaseRows empty="No case assignments have been recorded for your account." items={cases
-            .filter((record) => Number.isFinite(Date.parse(record.assignedAt)))
-            .map((record) => ({ record, detail: date.format(new Date(record.assignedAt)), extra: <SecretaryCaseStatus status={record.status} /> }))} />
-        </Panel>
-        <Panel title="Upcoming Hearings" note="Scheduled conciliation hearings for your assignments. Times in Asia/Manila.">
-          <CaseRows empty="No upcoming conciliation hearings for your assigned cases." items={overview.upcoming
-            .map(({ record, hearing }) => ({ record, key: hearing.id, detail: hearingDate.format(new Date(hearing.scheduled_at)) }))} />
-        </Panel>
+      <div className={`${styles.columns} items-start`}>
+        <div className="grid min-w-0 gap-[16px]">
+          <Panel title="Assigned Cases by Month" note="Latest assignment dates over the last six months">
+            <div className="mt-2 h-48 min-w-0" aria-label="Monthly assignment counts">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={overview.perMonth} margin={{ top: 20, right: 8, left: 0, bottom: 0 }} accessibilityLayer>
+                  <CartesianGrid vertical={false} stroke="#e5dfd3" />
+                  <XAxis dataKey="label" interval={0} tickLine={false} tick={{ fontSize: 12 }} />
+                  <YAxis allowDecimals={false} domain={[0, Math.max(1, ...overview.perMonth.map(({ count }) => count))]} width={36} tickLine={false} tick={{ fontSize: 12 }} />
+                  <Tooltip {...tooltipStyle} cursor={{ fill: barCursorFill }} />
+                  <Bar dataKey="count" name="Assigned Cases" fill="#0038A8" radius={[4, 4, 0, 0]} maxBarSize={44} minPointSize={1} isAnimationActive={false}>
+                    <LabelList dataKey="count" position="top" fill="#1e2a3f" fontSize={13} fontWeight={700} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="sr-only">{overview.perMonth.map(({ label, count }) => `${label}: ${count}`).join(", ")}</p>
+          </Panel>
+          <Panel title="Recent Assigned Cases" link="/dashboard/cases">
+            <CaseRows empty="No case assignments have been recorded for your account." items={cases
+              .filter((record) => Number.isFinite(Date.parse(record.assignedAt)))
+              .map((record) => ({ record, detail: date.format(new Date(record.assignedAt)), extra: <SecretaryCaseStatus status={record.status} /> }))} />
+          </Panel>
+        </div>
+        <div className="grid min-w-0 gap-[16px]">
+          <Panel title="Assigned Cases by Status">
+            {overview.byStatus.length ? <ul className="mt-3 grid gap-2">
+              {overview.byStatus.map(([status, count]) => <li key={status} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
+                <span className="[overflow-wrap:anywhere]">{status}</span><strong>{count}</strong>
+                <span className="col-span-2 h-2 rounded bg-primary-light"><span className="block h-full rounded" style={{ width: `${count / cases.length * 100}%`, backgroundColor: Object.hasOwn(CASE_STATUS_COLORS, status) ? CASE_STATUS_COLORS[status] : "#786956" }} /></span>
+              </li>)}
+            </ul> : <EmptyState>No case statuses to show.</EmptyState>}
+          </Panel>
+          <Panel title="Upcoming Hearings" note="Scheduled conciliation hearings for your assignments. Times in Asia/Manila.">
+            <CaseRows emptyIcon="calendar" empty="No upcoming conciliation hearings for your assigned cases." items={overview.upcoming
+              .map(({ record, hearing }) => ({ record, key: hearing.id, detail: hearingDate.format(new Date(hearing.scheduled_at)) }))} />
+          </Panel>
+          <Panel title="Cases Requiring Attention" note="Pending Pangkat actions and verified initial conciliation periods. Extensions are not tracked.">
+            <CaseRows empty="No pending actions or verified deadlines are due soon." items={overview.attention.map(({ record, daysLeft, action }) => ({
+              record, detail: action || record.workflow_stage,
+              extra: daysLeft !== null && daysLeft <= 5 ? <span className={`stamp ${daysLeft < 0 ? "text-danger" : "text-warning"}`}>
+                {daysLeft < 0 ? "Initial period elapsed" : daysLeft === 0 ? "Initial period ends today" : `${daysLeft} days left in initial period`}
+              </span> : null,
+            }))} />
+          </Panel>
+        </div>
       </div>
-      <Panel title="Cases Requiring Attention" note="Pending Pangkat actions and verified initial conciliation periods. Extensions are not tracked.">
-        <CaseRows empty="No pending actions or verified deadlines are due soon." items={overview.attention.map(({ record, daysLeft, action }) => ({
-          record, detail: action || record.workflow_stage,
-          extra: daysLeft !== null && daysLeft <= 5 ? <span className={`stamp ${daysLeft < 0 ? "text-danger" : "text-warning"}`}>
-            {daysLeft < 0 ? "Initial period elapsed" : daysLeft === 0 ? "Initial period ends today" : `${daysLeft} days left in initial period`}
-          </span> : null,
-        }))} />
-      </Panel>
     </>}
   </div>;
 }

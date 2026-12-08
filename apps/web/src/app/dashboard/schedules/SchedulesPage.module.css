@@ -88,3 +88,16 @@
 @container (max-width:34rem) {
   .hearingTable :is(th,td) { padding:6px 4px; font-size:.75rem; }
 }
+
+.page[data-lupon-schedules] { gap:16px; }
+.page[data-lupon-schedules] .metrics { gap:12px; align-items:stretch; }
+.page[data-lupon-schedules] .metric { min-width:0; border-radius:12px; }
+.page[data-lupon-schedules] .toolbarTop { display:flex; justify-content:space-between; align-items:center; gap:8px 12px; flex-wrap:wrap; }
+.page[data-lupon-schedules] .filters { gap:8px; }
+.page[data-lupon-schedules] .filters :is(select,button) { min-height:36px; }
+.page[data-lupon-schedules] .filters label { flex:0 1 auto; }
+.page[data-lupon-schedules] .calendarLayout { gap:16px; }
+.page[data-lupon-schedules] .day { min-height:3rem; }
+.page[data-lupon-schedules] .selected { gap:6px; }
+.page[data-lupon-schedules] .empty { padding:8px; }
+.calendarEmpty { margin:0; padding:7px 12px; color:var(--color-foreground-muted); font-size:.8125rem; }

@@ -119,6 +119,7 @@ const emptyForm = { caseId: "", type: "", scheduledAt: "", venue: "Barangay Hall
 export default function SchedulesPage() {
   const profile = useCurrentProfile();
   const secretary = profile?.role === "secretary";
+  const luponMember = profile?.role === "lupon";
   const canSchedule = STAFF_ROLES.includes(profile?.role) && profile?.role !== "lupon";
   const today = calendarDay(Date.now());
   const [selected, setSelected] = useState(today);
@@ -164,8 +165,8 @@ export default function SchedulesPage() {
 
   useEffect(() => {
     loadSchedules();
-    loadCases();
-  }, []);
+    if (canSchedule) loadCases();
+  }, [canSchedule]);
 
   useEffect(() => {
     if (!showForm) return;
@@ -225,9 +226,10 @@ export default function SchedulesPage() {
   const days = Array.from({ length: (last - first) / DAY }, (_, index) => first + index * DAY);
   const entries = schedules.map((record) => ({ record, day: calendarDay(record.scheduled_at) }))
     .filter(({ day }) => day !== null);
+  const matching = entries.filter(({ record }) =>
+    (!typeFilter || record.type === typeFilter) && (!statusFilter || record.status === statusFilter));
   const visible = new Map();
-  for (const { record, day } of entries) {
-    if ((typeFilter && record.type !== typeFilter) || (statusFilter && record.status !== statusFilter)) continue;
+  for (const { record, day } of matching) {
     if (!visible.has(day)) visible.set(day, []);
     visible.get(day).push(record);
   }
@@ -239,17 +241,26 @@ export default function SchedulesPage() {
     .flatMap(([, records]) => records)
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)) : [];
   const currentWeek = getWeekStart(today);
+  const metricEntries = luponMember ? matching : entries;
   const metrics = [
-    ["Today", "calendar", entries.filter(({ day }) => day === today).length],
-    ["This Week", "calendar-days", entries.filter(({ day }) => currentWeek <= day && day < currentWeek + 7 * DAY).length],
-    ["Upcoming Scheduled", "clock", entries.filter(({ record }) => record.status === "Scheduled" && Date.parse(record.scheduled_at) >= Date.now()).length],
-    ["Completed in View Month", "check-circle", entries.filter(({ record, day }) => record.status === "Completed" && start <= day && day < next).length],
+    ["Today", "calendar", metricEntries.filter(({ day }) => day === today).length],
+    ["This Week", "calendar-days", metricEntries.filter(({ day }) => currentWeek <= day && day < currentWeek + 7 * DAY).length],
+    [luponMember ? "Upcoming Hearings" : "Upcoming Scheduled", "clock", metricEntries.filter(({ record }) => record.status === "Scheduled" && Date.parse(record.scheduled_at) >= Date.now()).length],
+    [luponMember ? "Completed in Selected Month" : "Completed in View Month", "check-circle", metricEntries.filter(({ record, day }) => record.status === "Completed" && start <= day && day < next).length],
   ];
   const period = view === "Week" ? `${shortDate.format(week)} \u2013 ${shortDate.format(week + 6 * DAY)}, ${new Date(week + 6 * DAY).getUTCFullYear()}` : monthLabel.format(start);
 
-  return <div className={styles.page}>
+  const viewControls = <div className={styles.views} role="group" aria-label="Calendar view">
+    {VIEWS.map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
+  </div>;
+
+  return <div className={styles.page} data-lupon-schedules={luponMember || undefined}>
     <header className={styles.header}>
-      <div><h1>Mediation &amp; Hearing Schedule</h1><p>Review hearing schedules in Asia/Manila time.</p></div>
+      <div>
+        <h1>{luponMember ? "Hearing Schedules" : "Mediation & Hearing Schedule"}</h1>
+        <p>{luponMember ? "View scheduled hearings for your assigned cases. Times in Asia/Manila."
+          : "Review hearing schedules in Asia/Manila time."}</p>
+      </div>
       {canSchedule && <button type="button" className="admin-button admin-button-primary" onClick={openForm}
         ref={newScheduleButton} aria-expanded={showForm} aria-controls={showForm ? "new-schedule-form" : undefined}
         aria-disabled={showForm || undefined}>
@@ -321,27 +332,36 @@ export default function SchedulesPage() {
       : <div className={view === "List" ? styles.listLayout : styles.calendarLayout}>
         <section className={`admin-panel ${styles.calendar}`} aria-label="Schedule calendar">
           <header className={styles.toolbar}>
-            <div className={styles.navigation}>
+            <div className={styles.toolbarTop}>
+              <div className={styles.navigation}>
               <button type="button" className="admin-button admin-button-secondary" onClick={() => setSelected(today)}>Today</button>
               {[-1, 1].map((delta) => <button key={delta} type="button" className="admin-button admin-button-secondary"
                 aria-label={`${delta < 0 ? "Previous" : "Next"} ${view === "Week" ? "week" : "month"}`}
                 onClick={() => setSelected(view === "Week" ? selected + delta * 7 * DAY : getMonthStart(selected, delta))}>
                 <Icon name={delta < 0 ? "chevron-left" : "chevron-right"} />
               </button>)}
-              <h2 aria-live="polite">{period}</h2>
+                <h2 aria-live="polite">{period}</h2>
+              </div>
+              {luponMember && viewControls}
             </div>
             <div className={styles.filters}>
-              <div className={styles.views} role="group" aria-label="Calendar view">
-                {VIEWS.map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
-              </div>
-              <label>Hearing Type<select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+              {!luponMember && viewControls}
+              <label>Hearing Type<select aria-label="Hearing Type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                 <option value="">All hearing types</option>{types.map((type) => <option key={type}>{type}</option>)}
               </select></label>
-              <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <label>Status<select aria-label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}
               </select></label>
+              {luponMember && <button type="button" className="admin-button admin-button-secondary"
+                disabled={!typeFilter && !statusFilter} onClick={() => { setTypeFilter(""); setStatusFilter(""); }}>
+                Reset Filters
+              </button>}
             </div>
           </header>
+          {luponMember && view !== "List" && !days.some((day) => visible.has(day)) && <p className={styles.calendarEmpty} role="status">
+            {typeFilter || statusFilter ? "No hearings match these filters in the current view."
+              : schedules.length ? "No hearings scheduled in the current view." : "No hearings scheduled for your assigned cases."}
+          </p>}
           {view === "List" ? <HearingList records={monthRecords}
             canViewCase={canAccessDashboardRoute(profile?.role, "/dashboard/cases/[id]")}
             filtered={Boolean(typeFilter || statusFilter)} /> : <>

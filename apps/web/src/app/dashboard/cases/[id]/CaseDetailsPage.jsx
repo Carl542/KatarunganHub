@@ -84,7 +84,7 @@ export default function CaseDetailsPage({ params }) {
   const tab = tabs.includes(selectedTab) ? selectedTab : "Overview";
   const returnTo = searchParams?.get("returnTo");
   const backHref = isCaseParty ? "/dashboard/my-cases"
-    : secretary && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
+    : (secretary || profile?.role === "punong") && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
   const backLabel = isCaseParty ? "Back to My Cases" : luponMember ? "Back to Assigned Cases" : "Back to Cases";
   const workflow = luponMember ? caseData.luponWorkflow : caseData.secretaryWorkflow;
   const stage = workflow ? workflow.stage : caseData.workflow_stage;

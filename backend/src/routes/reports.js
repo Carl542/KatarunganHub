@@ -73,37 +73,31 @@ router.get(
     }
 
     const summaryFields = "id, status, type, category:complaint_categories(name), priority:priority_levels(name)";
+    const filingFields = secretary ? summaryFields : `${summaryFields}, filed_at`;
     let query = supabase.from("complaints").select(includeProponents
-      ? `${summaryFields}, ${secretary ? "complainant_id, " : ""}complainant:profiles!complainant_id(full_name)`
-      : `${summaryFields}, filed_at`);
-    if (includeProponents && !secretary) {
-      if (dateFrom) query = query.gte("filed_at", dateFrom);
-      if (dateTo) query = query.lte("filed_at", dateTo);
-    } else {
-      const start = dateFrom ? manilaDate(dateFrom) : null;
-      const end = dateTo ? manilaDate(dateTo) : null;
-      if ((dateFrom && !start) || (dateTo && !end) || (start && end && start > end)) {
-        return res.status(400).json({ error: "Enter a valid filing date range." });
-      }
-      if (start) query = query.gte("filed_at", start.toISOString());
-      if (end) query = query.lt("filed_at", new Date(end.getTime() + 86400000).toISOString());
+      ? `${filingFields}, complainant_id, complainant:profiles!complainant_id(full_name)`
+      : filingFields);
+    const start = dateFrom ? manilaDate(dateFrom) : null;
+    const end = dateTo ? manilaDate(dateTo) : null;
+    if ((dateFrom && !start) || (dateTo && !end) || (start && end && start > end)) {
+      return res.status(400).json({ error: "Enter a valid filing date range." });
     }
+    if (start) query = query.gte("filed_at", start.toISOString());
+    if (end) query = query.lt("filed_at", new Date(end.getTime() + 86400000).toISOString());
     if (filedBy) query = query.eq("created_by", filedBy);
     if (type && type !== "All") query = query.eq("type", type);
     if (status && status !== "All") query = query.eq("status", status);
     if (search) {
-      if (secretary) {
+      if (includeProponents) {
         const literal = search.replace(/[\\%_"]/g, "\\$&");
         const pattern = JSON.stringify(`%${literal}%`);
         query = query.or(`title.ilike.${pattern},reference_number.ilike.${pattern}`);
-      } else if (includeProponents) {
-        query = query.or(`title.ilike.%${search}%,reference_number.ilike.%${search}%`);
       } else {
         query = query.ilike("reference_number", `%${search}%`);
       }
     }
 
-    const { data, error } = includeProponents && !secretary ? await query : await readAll(query);
+    const { data, error } = await readAll(query);
     if (error) return res.status(500).json({ error: "Could not load the case report." });
 
     const byStatus = Object.create(null);
@@ -122,49 +116,25 @@ router.get(
       const priorityName = row.priority?.name || "Unset";
       increment(byCategory, categoryName);
       increment(byPriority, priorityName);
-      if (secretary) {
+      if (includeProponents) {
         if (row.complainant_id) addIdentity(complainants, row.complainant_id, row.complainant?.full_name || "Name not recorded", row.id);
         else increment(byProponent, "Complainant not recorded");
-      } else if (includeProponents) {
-        const proponentName = row.complainant?.full_name || "Unknown";
-        increment(byProponent, proponentName);
-      } else if (row.filed_at) {
+      }
+      if (!secretary && row.filed_at) {
         increment(byMonth, monthKey.format(new Date(row.filed_at)));
       }
       if (row.status === "Closed") closed += 1;
     }
 
-    let byLupon = Object.create(null);
-    const complaintIds = data.filter((row) => (includeProponents && !secretary) || row.type === "Lupon").map((row) => row.id);
-    if (!includeProponents || secretary) {
-      const formations = [];
-      for (let offset = 0; offset < complaintIds.length; offset += 100) {
-        const result = await readAll(supabase
-          .from("pangkat_formations")
-          .select("complaint_id, chairperson:profiles!chairperson_id(id,full_name,role), secretary:profiles!secretary_id(id,full_name,role), member:profiles!member_id(id,full_name,role)")
-          .in("complaint_id", complaintIds.slice(offset, offset + 100)));
-        if (result.error) return res.status(500).json({ error: "Could not load Pangkat assignments." });
-        formations.push(...result.data);
-      }
-      byLupon = recordedAssignments(formations, !secretary);
-    }
-    if (includeProponents && !secretary && complaintIds.length > 0) {
-      const { data: formations, error: pangkatError } = await supabase
+    const complaintIds = data.filter((row) => row.type === "Lupon").map((row) => row.id);
+    const formations = [];
+    for (let offset = 0; offset < complaintIds.length; offset += 100) {
+      const result = await readAll(supabase
         .from("pangkat_formations")
-        .select(
-          "complaint_id, chairperson:profiles!chairperson_id(full_name), secretary:profiles!secretary_id(full_name), member:profiles!member_id(full_name)"
-        )
-        .in("complaint_id", complaintIds);
-
-      if (pangkatError) return res.status(500).json({ error: pangkatError.message });
-
-      for (const formation of formations) {
-        for (const person of [formation.chairperson, formation.secretary, formation.member]) {
-          const name = person?.full_name;
-          if (!name) continue;
-          increment(byLupon, name);
-        }
-      }
+        .select("complaint_id, chairperson:profiles!chairperson_id(id,full_name,role), secretary:profiles!secretary_id(id,full_name,role), member:profiles!member_id(id,full_name,role)")
+        .in("complaint_id", complaintIds.slice(offset, offset + 100)));
+      if (result.error) return res.status(500).json({ error: "Could not load Pangkat assignments." });
+      formations.push(...result.data);
     }
 
     res.json({
@@ -175,9 +145,9 @@ router.get(
       byType,
       byCategory,
       byPriority,
-      ...(includeProponents ? { byProponent: secretary ? identityCounts(complainants, byProponent) : byProponent } : {}),
-      ...(!includeProponents ? { byMonth: Object.fromEntries(Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b))) } : {}),
-      byLupon,
+      ...(includeProponents ? { byProponent: identityCounts(complainants, byProponent) } : {}),
+      ...(!secretary ? { byMonth: Object.fromEntries(Object.entries(byMonth).sort(([a], [b]) => a.localeCompare(b))) } : {}),
+      byLupon: recordedAssignments(formations, !includeProponents),
     });
   }
 );

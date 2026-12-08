@@ -2,23 +2,12 @@ import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART_COLORS } from "@/components/DonutChart";
 import Icon from "@/components/Icon";
-import UserPicker from "@/components/UserPicker";
 import { apiFetch } from "@/lib/apiClient";
 import { barCursorFill, tooltipStyle } from "@/lib/chartTheme";
 import styles from "./ReportOverview.module.css";
 import printStyles from "./SecretaryReportPrint.module.css";
-import { SECRETARY_REPORT_BREAKDOWNS } from "./secretaryReport";
+import { PUNONG_REPORT_BREAKDOWNS, SECRETARY_REPORT_BREAKDOWNS } from "./secretaryReport";
 
-const STATUS_COLORS = {
-  New: "#0038a8",
-  Active: "#c9a227",
-  "Under Mediation": "#3f6b4b",
-  "Under Conciliation": "#356d88",
-  Settled: "#577653",
-  Closed: "#c8102e",
-  "Settlement monitoring": "#786956",
-  "Proper disposition": "#9c6b1f",
-};
 const ADMIN_STATUS_COLORS = {
   New: "#0038a8",
   Active: "#087d8c",
@@ -33,7 +22,6 @@ const ADMIN_STATUS_COLORS = {
 const PRIORITY_COLORS = { Unset: "#717780", Low: "#3f6b4b", Medium: "#c9a227", High: "#c8102e" };
 const CATEGORY_COLORS = [...CHART_COLORS, "#54749b", "#795d8b", "#277d80", "#986588", "#5b732f", "#b45e32"];
 const PRIMARY_BLUE = "#0038a8";
-const COMPLAINANT_GOLD = "#b18a25";
 const SECRETARY_BAR_COLORS = {
   byCategory: "#0038A8",
   byLupon: "#0D2554",
@@ -117,7 +105,7 @@ function FilingStaff({ staffRoles, filters, setFilters }) {
   );
 }
 
-function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onReset, secretary, admin }) {
+function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onReset, admin }) {
   const update = (key) => (value) => setFilters((previous) => ({ ...previous, [key]: value }));
   return (
     <section className={`admin-panel ${styles.card} ${styles.filters} print:hidden`} aria-labelledby="report-filters-title">
@@ -125,17 +113,14 @@ function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onRe
         <ReportIcon name="filter" /> Report Filters
       </h2>
       <form className={styles.filterGrid} onSubmit={(event) => { event.preventDefault(); if (!loading) onApply(); }}>
-        <FilterField label={admin ? "Case Reference" : secretary ? "Search by Title or Reference" : "Search (Barangay / Title)"} icon="search" className={styles.searchField}>
-          <input type="search" placeholder={admin ? "Search by case reference" : secretary ? "Search cases…" : "Search by barangay or title…"} value={filters.search} onChange={(event) => update("search")(event.target.value)} />
+        <FilterField label={admin ? "Case Reference" : "Search by Title or Reference"} icon="search" className={styles.searchField}>
+          <input type="search" placeholder={admin ? "Search by case reference" : "Search cases…"} value={filters.search} onChange={(event) => update("search")(event.target.value)} />
         </FilterField>
-        <SelectField label="Case Type" value={filters.type} options={secretary ? [...TYPES, ["Pending classification", "Pending classification"]] : TYPES} onChange={update("type")} />
-        <SelectField label="Status Filter" value={filters.status} options={admin || secretary ? ADMIN_STATUSES : STATUSES} onChange={update("status")} />
+        <SelectField label="Case Type" value={filters.type} options={!admin ? [...TYPES, ["Pending classification", "Pending classification"]] : TYPES} onChange={update("type")} />
+        <SelectField label="Status Filter" value={filters.status} options={ADMIN_STATUSES} onChange={update("status")} />
         <FilterField label="Filed From"><input type="date" value={filters.dateFrom} onChange={(event) => update("dateFrom")(event.target.value)} /></FilterField>
         <FilterField label="Filed To"><input type="date" value={filters.dateTo} onChange={(event) => update("dateTo")(event.target.value)} /></FilterField>
-        {admin || secretary ? <FilingStaff {...{ staffRoles, filters, setFilters }} /> : <FilterField label="Filed By">
-          <UserPicker roles={staffRoles} value={filters.filedBy} onChange={update("filedBy")} placeholder="Any staff member" />
-          <Icon name="chevron-right" className={styles.selectIcon} />
-        </FilterField>}
+        <FilingStaff {...{ staffRoles, filters, setFilters }} />
         <div className={styles.filterActions}>
           <button type="button" disabled={loading} onClick={onReset} className={`admin-button admin-button-secondary ${styles.action} ${styles.reset}`}><Icon name="refresh-cw" /> Reset Filters</button>
           <button type="submit" disabled={loading} aria-busy={loading} className={`admin-button admin-button-primary ${styles.action} ${styles.apply}`}>
@@ -148,16 +133,16 @@ function ReportFilters({ filters, setFilters, staffRoles, loading, onApply, onRe
   );
 }
 
-function SummaryCards({ summary, closureRate, admin, secretary }) {
+function SummaryCards({ summary, closureRate, compactPrint, secretary }) {
   const metrics = [
     { label: "Total Cases", value: numberFormat.format(summary.total), icon: "clipboard-list", color: styles.blue },
     { label: secretary ? "Non-Closed Cases" : "Active Cases", value: numberFormat.format(summary.active), icon: "info", color: styles.gold,
-      note: secretary ? "All cases without Closed status." : admin ? "All open cases. The Active status counts only cases at that workflow status." : undefined },
+      note: secretary ? "All cases without Closed status." : "All open cases. The Active status counts only cases at that workflow status." },
     { label: "Closed Cases", value: numberFormat.format(summary.closed), icon: "check-circle", color: styles.green },
     { label: "Case Closure Rate", value: `${closureRate}%`, icon: "shield", color: styles.gold, note: "Closed cases ÷ total cases" },
   ];
   return (
-    <dl className={`${styles.metricGrid} ${secretary ? printStyles.screenSummary : ""}`}>
+    <dl className={`${styles.metricGrid} ${compactPrint ? printStyles.screenSummary : ""}`}>
       {metrics.map(({ label, value, icon, color, note }) => (
         <div key={label} className={`admin-panel ${styles.card} ${styles.metric}`}>
           <span className={`grid size-11 shrink-0 place-items-center rounded-lg ${color}`}><Icon name={icon} className="size-5" /></span>
@@ -225,8 +210,12 @@ function SecretaryTypeTick({ x, y, payload }) {
   </text>;
 }
 
-function CasesByType({ data, secretary }) {
-  const rows = chartRows(data, (name) => name === "Non-Lupon" ? "#c9a227" : secretary && name === "Pending classification" ? "#717780" : PRIMARY_BLUE);
+function caseTypeColor(name) {
+  return name === "Non-Lupon" ? "#c9a227" : name === "Pending classification" ? "#717780" : PRIMARY_BLUE;
+}
+
+function CasesByType({ data, wrapLabels }) {
+  const rows = chartRows(data, caseTypeColor);
   const axis = integerAxis(rows.map(({ value }) => value));
   return (
     <ChartCard title="Cases by Type">
@@ -235,7 +224,7 @@ function CasesByType({ data, secretary }) {
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart accessibilityLayer data={rows} margin={{ top: 22, right: 6, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 3" />
-              <XAxis dataKey="name" tick={secretary ? <SecretaryTypeTick /> : CATEGORY_TICK} height={secretary ? 36 : undefined} interval={secretary ? 0 : undefined} tickLine={false} axisLine={AXIS_LINE} />
+              <XAxis dataKey="name" tick={wrapLabels ? <SecretaryTypeTick /> : CATEGORY_TICK} height={wrapLabels ? 36 : undefined} interval={wrapLabels ? 0 : undefined} tickLine={false} axisLine={AXIS_LINE} />
               <YAxis allowDecimals={false} width={Math.max(34, numberFormat.format(axis.max).length * 8 + 10)}
                 tickFormatter={numberFormat.format} tick={AXIS_TICK} tickLine={false} axisLine={AXIS_LINE}
                 domain={[0, axis.max]} ticks={axis.ticks} interval={0} />
@@ -342,9 +331,9 @@ function HorizontalBreakdown({ title, description, data, empty, palette, colors,
   );
 }
 
-function PrintHeading({ barangay, appliedFilters, generatedAt, secretary }) {
+function PrintHeading({ barangay, appliedFilters, generatedAt, compactPrint }) {
   const { dateFrom, dateTo, type, status, search, filedBy, filedByLabel } = appliedFilters;
-  const details = secretary ? [
+  const details = compactPrint ? [
     `Reporting period: ${dateFrom || "Any date"} to ${dateTo || "Any date"}`,
     `Case type: ${type === "All" ? "All types" : type}`,
     `Status: ${status === "All" ? "All statuses" : status}`,
@@ -358,7 +347,7 @@ function PrintHeading({ barangay, appliedFilters, generatedAt, secretary }) {
     filedBy && (filedByLabel ? `Filed by ${filedByLabel}` : "Filtered by filing staff"),
   ].filter(Boolean);
   return (
-    <div className={`${styles.printHeading} ${secretary ? printStyles.officialHeading : ""}`}>
+    <div className={`${styles.printHeading} ${compactPrint ? printStyles.officialHeading : ""}`}>
       <p className="text-xs uppercase tracking-wide">Republic of the Philippines</p>
       <p className="font-display text-lg font-semibold">{barangay.barangay_name || "Barangay"}</p>
       {barangay.barangay_address && <p className="text-xs">{barangay.barangay_address}</p>}
@@ -369,28 +358,31 @@ function PrintHeading({ barangay, appliedFilters, generatedAt, secretary }) {
   );
 }
 
-export function ReportCharts({ summary, secretary = false, admin = false }) {
+function ReportCharts({ summary, secretary, admin, compactPrint }) {
+  const monthly = !secretary;
   return (
-    <div className={styles.chartRegion} data-admin-report={admin} data-secretary-report={secretary}>
+    <div className={`${styles.chartRegion} ${compactPrint ? printStyles.screenSummary : ""}`} data-admin-report={monthly} data-secretary-report={secretary}>
       <div className={styles.analyticsGrid}>
-        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={admin || secretary ? ADMIN_STATUS_COLORS : STATUS_COLORS} admin={admin} />
-        <CasesByType data={summary.byType} secretary={secretary} />
+        <DonutBreakdown title="Cases by Status" data={summary.byStatus} center={summary.total} colors={ADMIN_STATUS_COLORS} admin={monthly} />
+        <CasesByType data={summary.byType} wrapLabels={!admin} />
         {secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} />}
         {secretary
           ? <HorizontalBreakdown title="Cases by Category" data={summary.byCategory} empty="No data for this range." barColor={SECRETARY_BAR_COLORS.byCategory} />
-          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} admin={admin} />}
-        {!secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={admin} />}
-        <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : secretary ? "Distinct Lupon cases per member recorded in Pangkat formations." : undefined} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={secretary ? SECRETARY_BAR_COLORS.byLupon : PRIMARY_BLUE} />
-        {admin ? <CasesByMonth data={summary.byMonth} /> : summary.byProponent && <HorizontalBreakdown title={secretary ? "Cases by Complainant" : "Cases by Proponent"} description={secretary ? "Cases grouped by linked complainant account." : undefined} data={summary.byProponent} empty="No data for this range." barColor={secretary ? SECRETARY_BAR_COLORS.byProponent : COMPLAINANT_GOLD} />}
+          : <DonutBreakdown title="Cases by Category" data={summary.byCategory} center={summary.total} palette={CATEGORY_COLORS} admin={monthly} />}
+        {!secretary && <DonutBreakdown title="Cases by Priority" data={summary.byPriority} center={summary.total} colors={PRIORITY_COLORS} admin={monthly} />}
+        <HorizontalBreakdown title="Cases by Lupon Member" description={admin ? "Distinct cases per eligible official recorded in Pangkat formations." : "Distinct Lupon cases per member recorded in Pangkat formations."} data={summary.byLupon} empty={admin ? "No eligible Pangkat assignments for this range." : "No Pangkat formations for this range."} barColor={secretary ? SECRETARY_BAR_COLORS.byLupon : PRIMARY_BLUE} />
+        {monthly
+          ? <CasesByMonth data={summary.byMonth} />
+          : <HorizontalBreakdown title="Cases by Complainant" description="Cases grouped by linked complainant account." data={summary.byProponent} empty="No data for this range." barColor={SECRETARY_BAR_COLORS.byProponent} />}
       </div>
     </div>
   );
 }
 
-function SecretaryPrintSummary({ summary, closureRate }) {
+function PrintSummary({ summary, closureRate, punong }) {
   const metrics = [
     ["Total", numberFormat.format(summary.total)],
-    ["Non-closed", numberFormat.format(summary.active)],
+    [punong ? "Active" : "Non-closed", numberFormat.format(summary.active)],
     ["Closed", numberFormat.format(summary.closed)],
     ["Closure rate", `${closureRate}%`],
   ];
@@ -399,21 +391,30 @@ function SecretaryPrintSummary({ summary, closureRate }) {
   </dl>;
 }
 
-function SecretaryPrintBreakdowns({ summary }) {
+function printBarColor(key, name, index, punong) {
+  if (key === "byStatus") return ADMIN_STATUS_COLORS[name] || CHART_COLORS[index % CHART_COLORS.length];
+  if (key === "byPriority") return PRIORITY_COLORS[name] || CHART_COLORS[index % CHART_COLORS.length];
+  if (punong && key === "byCategory") return CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+  if (punong && key === "byType") return caseTypeColor(name);
+  return (!punong && SECRETARY_BAR_COLORS[key]) || PRIMARY_BLUE;
+}
+
+function PrintBreakdowns({ summary, punong }) {
   return <div className={printStyles.breakdowns}>
-    {SECRETARY_REPORT_BREAKDOWNS.map(([title, key]) => {
-      const rows = Object.entries(summary[key] || {}).sort(([a, left], [b, right]) => right - left || a.localeCompare(b, "en-PH"));
-      const max = Math.max(1, ...rows.map(([, count]) => count));
+    {(punong ? PUNONG_REPORT_BREAKDOWNS : SECRETARY_REPORT_BREAKDOWNS).map(([title, key]) => {
+      const rows = Object.entries(summary[key] || {}).map(([name, count], index) => ({ name, count, index }));
+      if (key !== "byMonth") rows.sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "en-PH"));
+      const max = Math.max(1, ...rows.map(({ count }) => count));
       const sections = Math.max(1, Math.ceil(rows.length / 12));
       return Array.from({ length: sections }, (_, index) => (
         <section className={printStyles.breakdown} key={`${key}-${index}`}>
           <h2>{title}{index > 0 && " (continued)"}</h2>
           {rows.length ? <ul>
-            {rows.slice(index * 12, (index + 1) * 12).map(([name, count]) => (
+            {rows.slice(index * 12, (index + 1) * 12).map(({ name, count, index: colorIndex }) => (
               <li key={name}>
-                <span>{name}</span>
+                <span>{key === "byMonth" ? monthFormat.format(new Date(`${name}-01T00:00:00Z`)) : name}</span>
                 <span aria-hidden="true" className={printStyles.track}>
-                  <span style={{ width: `${count / max * 100}%`, backgroundColor: (key === "byStatus" ? ADMIN_STATUS_COLORS[name] : key === "byPriority" ? PRIORITY_COLORS[name] : SECRETARY_BAR_COLORS[key]) || PRIMARY_BLUE }} />
+                  <span style={{ width: `${count / max * 100}%`, backgroundColor: printBarColor(key, name, colorIndex, punong) }} />
                 </span>
                 <strong>{numberFormat.format(count)}</strong>
               </li>
@@ -425,13 +426,14 @@ function SecretaryPrintBreakdowns({ summary }) {
   </div>;
 }
 
-export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, closureRate, error, loading, onApply, onReset, onExport, onRetry, generatedAt, secretary = false, admin = false }) {
-  const ready = summary && (!(admin || secretary) || (!loading && !error));
+export default function ReportOverview({ filters, setFilters, appliedFilters, staffRoles, summary, barangay, closureRate, error, loading, onApply, onReset, onExport, onRetry, generatedAt, secretary = false, admin = false, punong = false }) {
+  const ready = summary && !loading && !error;
+  const compactPrint = secretary || punong;
   const filtered = appliedFilters.dateFrom || appliedFilters.dateTo || appliedFilters.filedBy
     || appliedFilters.search || appliedFilters.type !== "All" || appliedFilters.status !== "All";
   return (
-    <div className={`${styles.page} ${secretary ? printStyles.secretaryPage : ""}`} data-admin-report={admin} data-secretary-report={secretary}>
-      {ready && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} generatedAt={generatedAt} secretary={secretary} />}
+    <div className={`${styles.page} ${compactPrint ? printStyles.secretaryPage : ""}`} data-admin-report={!secretary} data-secretary-report={secretary}>
+      {ready && <PrintHeading barangay={barangay} appliedFilters={appliedFilters} generatedAt={generatedAt} compactPrint={compactPrint} />}
       <div className={`${styles.pageHeading} print:hidden`}>
         <div>
           <h1 className="font-display text-2xl font-semibold sm:text-3xl">Reports</h1>
@@ -442,21 +444,21 @@ export default function ReportOverview({ filters, setFilters, appliedFilters, st
           <button type="button" onClick={() => window.print()} disabled={!ready || loading} className={`admin-button admin-button-secondary ${styles.action}`}><ReportIcon name="printer" /> Print</button>
         </div>
       </div>
-      <ReportFilters {...{ filters, setFilters, staffRoles, loading, onApply, onReset, secretary, admin }} />
+      <ReportFilters {...{ filters, setFilters, staffRoles, loading, onApply, onReset, admin }} />
       {loading && <p role="status" className="text-sm text-foreground-muted print:hidden">Loading report…</p>}
       {error && <div className="flex items-center gap-3 print:hidden"><p role="alert" className="text-sm text-danger">{error}</p>
-        {(admin || secretary) && onRetry && <button type="button" onClick={onRetry} className={`admin-button admin-button-secondary ${styles.action}`}>Retry</button>}
+        {onRetry && <button type="button" onClick={onRetry} className={`admin-button admin-button-secondary ${styles.action}`}>Retry</button>}
       </div>}
-      {(admin || secretary) && ready && summary.total === 0 && <p role="status" className="text-sm text-foreground-muted">
+      {ready && summary.total === 0 && <p role="status" className="text-sm text-foreground-muted">
         {filtered ? "No cases match the applied filters." : "No cases have been filed yet."}
       </p>}
       {ready && (
         <>
-          <SummaryCards summary={summary} closureRate={closureRate} admin={admin} secretary={secretary} />
-          <ReportCharts summary={summary} secretary={secretary} admin={admin} />
-          {secretary && <>
-            <SecretaryPrintSummary summary={summary} closureRate={closureRate} />
-            <SecretaryPrintBreakdowns summary={summary} />
+          <SummaryCards summary={summary} closureRate={closureRate} compactPrint={compactPrint} secretary={secretary} />
+          <ReportCharts summary={summary} secretary={secretary} admin={admin} compactPrint={compactPrint} />
+          {compactPrint && <>
+            <PrintSummary summary={summary} closureRate={closureRate} punong={punong} />
+            <PrintBreakdowns summary={summary} punong={punong} />
           </>}
         </>
       )}

@@ -3,6 +3,7 @@ import { membershipStatus } from "./luponMembership.js";
 export const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 export const ATTENDANCE_VALUES = ["Present", "Absent", "Excused"];
 const pangkatHearingTypes = ["Pangkat conciliation", "Pangkat Hearing"];
+export const PANGKAT_SCHEDULING_STAGES = ["Pangkat formation", "Pangkat conciliation"];
 const yearFormat = new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", year: "numeric" });
 export const manilaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" });
 const scheduleTypes = {

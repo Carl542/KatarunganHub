@@ -5,13 +5,13 @@ import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { notify } from "../lib/notify.js";
 import { formatHearingNotificationDate } from "../lib/notificationDate.js";
 import { logAudit } from "../lib/auditLog.js";
-import { isPangkatHearing, latestFormation, luponScheduleTypes, UUID, validCalendarDate } from "../lib/luponCaseRules.js";
+import { isPangkatHearing, latestFormation, luponScheduleTypes, PANGKAT_SCHEDULING_STAGES, UUID, validCalendarDate } from "../lib/luponCaseRules.js";
 
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
 const inProgress = new Set();
 
-router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, requirePangkatOfficer("chairperson", ["Pangkat formation", "Pangkat conciliation"]), async (req, res) => {
+router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, requirePangkatOfficer("chairperson", PANGKAT_SCHEDULING_STAGES), async (req, res) => {
   const supabase = getSupabaseClient();
   const { type, scheduledAt, venue, facilitatorId } = req.body ?? {};
   const lupon = req.complaint.type === "Lupon";

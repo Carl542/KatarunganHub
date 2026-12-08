@@ -7,7 +7,7 @@ import * as luponWorkflow from "../lib/workflowDefinitions.js";
 import * as nonLuponWorkflow from "../lib/nonLuponDefinitions.js";
 import { notify } from "../lib/notify.js";
 import { logAudit } from "../lib/auditLog.js";
-import { luponScheduleTypes, luponTransitionIssue, UUID } from "../lib/luponCaseRules.js";
+import { isPangkatHearing, luponScheduleTypes, luponTransitionIssue, PANGKAT_SCHEDULING_STAGES, UUID } from "../lib/luponCaseRules.js";
 
 function workflowModuleFor(type) {
   return type === "Non-Lupon" ? nonLuponWorkflow : luponWorkflow;
@@ -257,7 +257,20 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
         && workflow.canActOnStage(stage, req.user.role)
         ? workflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: workflow.getNextStage(stage, outcome) }))
         : [];
-      return res.json({ ...data, pangkatPosition: access.position, luponWorkflow: { stage, outcomes } });
+      const scheduleTypes = data.type === "Lupon" && access.position === "chairperson"
+        && PANGKAT_SCHEDULING_STAGES.includes(stage)
+        ? luponScheduleTypes(data).filter(isPangkatHearing) : [];
+      let facilitators = [];
+      if (scheduleTypes.length) {
+        const { chairperson_id, secretary_id, member_id } = access.formation;
+        const ids = [chairperson_id, secretary_id, member_id].filter(Boolean);
+        const { data: eligible, error: lookupError } = await supabase.from("profiles").select("id,full_name")
+          .in("id", ids).eq("status", "Active").in("role", ["lupon", "secretary", "punong"])
+          .order("full_name");
+        if (lookupError) throw lookupError;
+        facilitators = eligible.map(({ id, full_name }) => ({ id, full_name }));
+      }
+      return res.json({ ...data, pangkatPosition: access.position, luponWorkflow: { stage, outcomes, scheduleTypes, facilitators } });
     } catch {
       return res.status(500).json({ error: "Could not verify case assignment." });
     }

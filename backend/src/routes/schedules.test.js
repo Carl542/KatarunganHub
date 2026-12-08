@@ -5,6 +5,10 @@ import request from "supertest";
 const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockCaseSingle = vi.fn();
+const mockFormation = vi.fn();
+const mockFacilitator = vi.fn();
+
+vi.mock("../lib/notify.js", () => ({ notify: vi.fn() }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -14,6 +18,17 @@ vi.mock("@supabase/supabase-js", () => ({
       }
       if (table === "complaints") {
         return { select: () => ({ eq: () => ({ single: mockCaseSingle }) }) };
+      }
+      if (table === "pangkat_formations") {
+        const query = { eq: () => query, order: () => query, limit: () => query, maybeSingle: mockFormation };
+        return { select: () => query };
+      }
+      if (table === "case_assignments") {
+        const query = { eq: () => query, limit: () => query, maybeSingle: async () => ({ data: null }) };
+        return { select: () => query };
+      }
+      if (table === "profiles") {
+        return { select: () => ({ eq: () => ({ maybeSingle: mockFacilitator }) }) };
       }
       return {};
     },
@@ -43,10 +58,37 @@ describe("schedules sub-resource", () => {
     mockSelect.mockReset();
     mockInsert.mockReset();
     mockCaseSingle.mockReset();
+    mockFormation.mockReset();
+    mockFacilitator.mockReset();
     mockCaseSingle.mockResolvedValue({
       data: { id: "case-1", complainant_id: "u1", respondent_id: "u2" },
       error: null,
     });
+  });
+
+  it("allows only the current chairperson to schedule an eligible hearing with a current facilitator", async () => {
+    const chairperson = "00000000-0000-4000-8000-000000000001";
+    const secretary = "00000000-0000-4000-8000-000000000002";
+    const member = "00000000-0000-4000-8000-000000000003";
+    mockFormation.mockResolvedValue({ data: { chairperson_id: chairperson, secretary_id: secretary, member_id: member } });
+    mockFacilitator.mockResolvedValue({ data: { status: "Active", role: "lupon" } });
+    const complaint = { id: "case-1", type: "Lupon", status: "Active", workflow_stage: "Pangkat conciliation" };
+    mockCaseSingle.mockResolvedValue({ data: complaint });
+    mockSelect.mockReturnValue({ eq: () => ({ eq: async () => ({ data: [] }) }) });
+    mockInsert.mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "sched-1" } }) }) });
+    const schedule = { type: "Pangkat conciliation", scheduledAt: "2099-01-01T09:00:00+08:00", venue: "Hearing Room", facilitatorId: member };
+    const create = (id, payload = schedule) => request(buildTestApp({ id, role: "lupon" }))
+      .post("/complaints/case-1/schedules").send(payload);
+
+    for (const id of [secretary, member, "former-chairperson"]) expect((await create(id)).status).toBe(403);
+    expect((await create(chairperson, { ...schedule, facilitatorId: "00000000-0000-4000-8000-000000000004" })).status).toBe(400);
+    expect((await create(chairperson, { ...schedule, type: "Follow-up conference" })).status).toBe(403);
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect((await create(chairperson)).status).toBe(201);
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ facilitator_id: member, scheduled_at: "2099-01-01T01:00:00.000Z" }));
+    mockCaseSingle.mockResolvedValue({ data: { ...complaint, status: "Closed" } });
+    expect((await create(chairperson)).status).toBe(403);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
   });
 
   it("rejects non-staff roles from creating a schedule", async () => {

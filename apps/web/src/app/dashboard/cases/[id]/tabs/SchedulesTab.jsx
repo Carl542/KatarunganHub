@@ -14,12 +14,10 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
   const member = profile?.role === "lupon";
-  const types = member ? ["Pangkat conciliation", "Pangkat Hearing"] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
+  const types = member ? caseData.luponWorkflow?.scheduleTypes || [] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
   ];
-  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
-    && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "chairperson"
-      && caseData.type === "Lupon" && caseData.status !== "Closed" && ["Pangkat formation", "Pangkat conciliation"].includes(caseData.workflow_stage))) && types.length > 0;
+  const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && types.length > 0;
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [schedules, setSchedules] = useState([]);
@@ -141,12 +139,18 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelClass}>Facilitator (optional)</span>
-            <UserPicker
+            {member ? <select value={form.facilitatorId}
+              onChange={(event) => setForm({ ...form, facilitatorId: event.target.value })}
+              className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary">
+              <option value="">Select facilitator</option>
+              {caseData.luponWorkflow.facilitators.map((person) =>
+                <option key={person.id} value={person.id}>{person.full_name}</option>)}
+            </select> : <UserPicker
               roles={refined ? (form.type === "Punong Barangay mediation" ? ["punong"] : ["punong", "secretary", "lupon"]) : STAFF_ROLES}
               value={form.facilitatorId}
               onChange={(v) => setForm({ ...form, facilitatorId: v })}
               placeholder="Select facilitator"
-            />
+            />}
           </label>
         </div>
         <button type="submit" disabled={saving} className={refined ? "admin-button admin-button-primary justify-self-start" : "bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4"}>

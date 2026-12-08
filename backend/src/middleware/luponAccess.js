@@ -15,7 +15,7 @@ export async function luponCaseAccess(supabase, userId, caseId) {
   ]);
   if (assignment.error) throw assignment.error;
   const position = pangkatPosition(formation, userId);
-  return { assigned: Boolean(position || assignment.data), position };
+  return { assigned: Boolean(position || assignment.data), position, formation };
 }
 
 export async function luponCaseIds(supabase, userId) {

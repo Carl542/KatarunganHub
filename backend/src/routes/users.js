@@ -129,7 +129,7 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
 router.get(
   "/lookup",
   requireAuth,
-  requireRole("admin", "punong", "secretary", "lupon"),
+  requireRole("admin", "punong", "secretary"),
   async (req, res) => {
     const supabase = getSupabaseClient();
     const { data, error } = await supabase

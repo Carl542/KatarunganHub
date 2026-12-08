@@ -67,6 +67,19 @@ describe("GET /schedules", () => {
     expect(res.body[0].complaint.reference_number).toBe("REF-2026-000001");
     expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("complaint"));
   });
+
+  it("paginates the full Punong calendar without requesting party details", async () => {
+    const firstPage = Array.from({ length: 500 }, (_, id) => ({ id }));
+    const finalPage = [{ id: 500 }];
+    const range = vi.fn().mockResolvedValueOnce({ data: firstPage }).mockResolvedValueOnce({ data: finalPage });
+    const query = { order: vi.fn(() => query), range };
+    mockSelect.mockReturnValue(query);
+    const res = await request(buildTestApp({ id: "p1", role: "punong" })).get("/schedules");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([...firstPage, ...finalPage]);
+    expect(range.mock.calls).toEqual([[0, 499], [500, 999]]);
+    expect(mockSelect).not.toHaveBeenCalledWith(expect.stringMatching(/complainant|respondent/));
+  });
 });
 
 describe("POST /schedules/send-reminders", () => {

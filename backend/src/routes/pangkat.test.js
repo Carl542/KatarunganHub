@@ -5,6 +5,7 @@ import request from "supertest";
 const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockCaseSingle = vi.fn();
+const mockRoster = vi.fn();
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -12,6 +13,7 @@ vi.mock("@supabase/supabase-js", () => ({
       if (table === "pangkat_formations") {
         return { select: mockSelect, insert: mockInsert };
       }
+      if (table === "lupon_profiles") return { select: () => ({ in: mockRoster }) };
       if (table === "complaints") {
         return { select: () => ({ eq: () => ({ single: mockCaseSingle }) }) };
       }
@@ -39,10 +41,10 @@ function buildTestApp(user) {
 }
 
 const validBody = {
-  formationDate: "2026-08-01",
-  chairpersonId: "p1",
-  secretaryId: "p2",
-  memberId: "p3",
+  formationDate: "2025-08-01",
+  chairpersonId: "00000000-0000-4000-8000-000000000001",
+  secretaryId: "00000000-0000-4000-8000-000000000002",
+  memberId: "00000000-0000-4000-8000-000000000003",
   conflictNotes: "None declared",
 };
 
@@ -51,8 +53,9 @@ describe("pangkat sub-resource", () => {
     mockSelect.mockReset();
     mockInsert.mockReset();
     mockCaseSingle.mockReset();
+    mockRoster.mockReset();
     mockCaseSingle.mockResolvedValue({
-      data: { id: "case-1", complainant_id: "u1", respondent_id: "u2" },
+      data: { id: "case-1", complainant_id: "u1", respondent_id: "u2", type: "Lupon", status: "Under Mediation", workflow_stage: "Pangkat formation" },
       error: null,
     });
   });
@@ -67,11 +70,16 @@ describe("pangkat sub-resource", () => {
   it("rejects when chairperson, secretary, and member aren't three distinct people", async () => {
     const res = await request(buildTestApp({ id: "sec-1", role: "secretary" }))
       .post("/complaints/case-1/pangkat")
-      .send({ ...validBody, secretaryId: "p1" });
+      .send({ ...validBody, secretaryId: validBody.chairpersonId });
     expect(res.status).toBe(400);
   });
 
   it("creates a formation record with three distinct people", async () => {
+    const ids = [validBody.chairpersonId, validBody.secretaryId, validBody.memberId];
+    mockRoster.mockResolvedValue({
+      data: ids.map((profile_id) => ({ profile_id, term: null, profile: { role: "lupon", status: "Active" } })),
+      error: null,
+    });
     mockInsert.mockReturnValue({
       select: () => ({
         single: () => Promise.resolve({ data: { id: "pf-1", ...validBody }, error: null }),
@@ -83,6 +91,10 @@ describe("pangkat sub-resource", () => {
       .send(validBody);
 
     expect(res.status).toBe(201);
+    expect(mockRoster).toHaveBeenCalledWith("profile_id", ids);
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
+      complaint_id: "case-1", formation_date: validBody.formationDate, chairperson_id: validBody.chairpersonId,
+    }));
   });
 
   it("lists formations for a case", async () => {

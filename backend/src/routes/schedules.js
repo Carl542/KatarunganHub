@@ -5,7 +5,7 @@ import { getSupabaseClient } from "../lib/supabaseClient.js";
 import { notify } from "../lib/notify.js";
 import { formatHearingNotificationDate } from "../lib/notificationDate.js";
 import { logAudit } from "../lib/auditLog.js";
-import { isPangkatHearing, latestFormation, luponScheduleTypes, PANGKAT_SCHEDULING_STAGES, UUID, validCalendarDate } from "../lib/luponCaseRules.js";
+import { isPangkatHearing, latestFormation, luponScheduleTypes, PANGKAT_SCHEDULING_STAGES, punongScheduleTypes, UUID, validCalendarDate } from "../lib/luponCaseRules.js";
 
 const router = Router({ mergeParams: true });
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
@@ -15,6 +15,7 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, re
   const supabase = getSupabaseClient();
   const { type, scheduledAt, venue, facilitatorId } = req.body ?? {};
   const lupon = req.complaint.type === "Lupon";
+  const punong = req.user.role === "punong";
   if (req.user.role === "secretary" && ["Non-Lupon", "Pending classification"].includes(req.complaint.type)) {
     return res.status(409).json({ error: "The Secretary can schedule hearings only for eligible Lupon cases." });
   }
@@ -22,8 +23,10 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, re
     return res.status(403).json({ error: "Only Pangkat hearings can be scheduled here." });
   }
   let slot;
-  if (lupon) {
-    if (!luponScheduleTypes(req.complaint).includes(type)) return res.status(409).json({ error: "This hearing type is unavailable at the current stage." });
+  if (lupon || punong) {
+    if (!(punong ? punongScheduleTypes(req.complaint) : luponScheduleTypes(req.complaint)).includes(type)) {
+      return res.status(409).json({ error: "This hearing type is unavailable at the current stage." });
+    }
     if (typeof venue !== "string" || !venue.trim() || venue.trim().length > 180 || /[\x00-\x1f]/.test(venue)
       || typeof scheduledAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt)
       || !validCalendarDate(scheduledAt.slice(0, 10)) || !Number.isFinite(Date.parse(scheduledAt)) || Date.parse(scheduledAt) <= Date.now()
@@ -37,9 +40,9 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, re
 
   let data;
   try {
-    if (lupon) {
-      const formation = isPangkatHearing(type) ? await latestFormation(supabase, req.complaint.id) : null;
-      if (isPangkatHearing(type) && !formation) return res.status(409).json({ error: "Record the Pangkat formation first." });
+    if (lupon || punong) {
+      const formation = lupon && isPangkatHearing(type) ? await latestFormation(supabase, req.complaint.id) : null;
+      if (lupon && isPangkatHearing(type) && !formation) return res.status(409).json({ error: "Record the Pangkat formation first." });
       if (facilitatorId) {
         const { data: facilitator, error: lookupError } = await supabase.from("profiles")
           .select("role,status").eq("id", facilitatorId).maybeSingle();
@@ -60,7 +63,7 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, re
     }
     const inserted = await supabase.from("mediation_schedules").insert({
       complaint_id: req.params.complaintId, type, scheduled_at: slot || scheduledAt,
-      venue: lupon ? venue.trim() : venue, facilitator_id: facilitatorId || null, status: "Scheduled",
+      venue: slot ? venue.trim() : venue, facilitator_id: facilitatorId || null, status: "Scheduled",
     }).select().single();
     if (inserted.error) throw inserted.error;
     data = inserted.data;

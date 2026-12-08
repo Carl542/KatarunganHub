@@ -1,15 +1,17 @@
 import Icon from "@/components/Icon";
+import SecretaryCaseStatus from "@/components/SecretaryCaseStatus";
 import { normalizeNonLuponHistoryStage } from "@/lib/nonLuponDisplay";
 import { manilaDateTime } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
 
 const notRecorded = "Not recorded";
 
-export default function SecretaryCaseOverview({ caseData, stage }) {
+export default function SecretaryCaseOverview({ caseData, stage, showStatus = false }) {
   const fields = [
     ["Case Reference", caseData.reference_number],
     ["Case Type", caseData.type],
     ["Date Filed (Asia/Manila)", manilaDateTime(caseData.filed_at)],
+    ...(showStatus ? [["Status", <SecretaryCaseStatus status={caseData.status} />]] : []),
     ["Category", caseData.category?.name],
     ["Priority", caseData.priority?.name],
     ["Current Stage", stage],

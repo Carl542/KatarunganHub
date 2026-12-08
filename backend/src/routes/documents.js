@@ -91,10 +91,13 @@ router.patch("/:docId", requireAuth, requireRole("punong"), requireCaseAccess, a
     .update({ status: "Approved", approved_by: req.user.id })
     .eq("id", req.params.docId)
     .eq("complaint_id", req.params.complaintId)
+    .eq("status", "Draft")
+    .in("type", VALID_DOCUMENT_TYPES)
     .select()
-    .single();
+    .maybeSingle();
 
   if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(409).json({ error: "Only a supported draft belonging to this case can be approved." });
   res.json(data);
 
   logAudit({ actorId: req.user.id, action: "Approved document", module: "Documents", complaintId: req.params.complaintId });

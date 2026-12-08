@@ -259,8 +259,9 @@ describe("documents sub-resource", () => {
   it("allows punong to approve a document within the requested case", async () => {
     const lookup = {
       eq: vi.fn(() => lookup),
+      in: vi.fn(() => lookup),
       select: () => ({
-        single: async () => ({ data: { id: "doc-1", status: "Approved" }, error: null }),
+        maybeSingle: async () => ({ data: { id: "doc-1", status: "Approved" }, error: null }),
       }),
     };
     mockUpdate.mockReturnValue(lookup);
@@ -271,9 +272,19 @@ describe("documents sub-resource", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("Approved");
-    expect(lookup.eq.mock.calls).toEqual([["id", "doc-1"], ["complaint_id", "case-1"]]);
+    expect(lookup.eq.mock.calls).toEqual([["id", "doc-1"], ["complaint_id", "case-1"], ["status", "Draft"]]);
+    expect(lookup.in).toHaveBeenCalledWith("type", expect.arrayContaining(["Summons", "Complaint"]));
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "Approved", approved_by: "p1" })
     );
+  });
+
+  it("rejects approval when the document does not match an eligible draft in the case", async () => {
+    const query = { eq: () => query, in: () => query, select: () => query,
+      maybeSingle: async () => ({ data: null, error: null }) };
+    mockUpdate.mockReturnValue(query);
+    const path = "/complaints/case-1/documents/doc-1";
+    expect((await request(buildTestApp({ role: "secretary" })).patch(path)).status).toBe(403);
+    expect((await request(buildTestApp({ id: "p1", role: "punong" })).patch(path)).status).toBe(409);
   });
 });

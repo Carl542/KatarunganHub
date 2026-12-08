@@ -96,6 +96,22 @@ describe("Punong Barangay dashboard", () => {
     expect(mockSelectCount).toHaveBeenCalledWith(expect.stringContaining("attendance:attendance_records("));
     expect(mockSelectCount).not.toHaveBeenCalledWith(expect.stringMatching(/narrative|phone_number|conflict_notes/));
   });
+
+  it("lists only Punong cases with available hearing types", async () => {
+    const records = [
+      { id: "summons", type: "Lupon", status: "New", workflow_stage: "Summons issued", formations: [] },
+      { id: "review", type: "Lupon", status: "New", workflow_stage: "Jurisdiction review", formations: [] },
+      { id: "formation", type: "Lupon", status: "Active", workflow_stage: "Pangkat formation", formations: [] },
+      { id: "formed", type: "Lupon", status: "Active", workflow_stage: "Pangkat formation", formations: [{ id: "panel" }] },
+      { id: "closed", type: "Lupon", status: "Closed", workflow_stage: "Summons issued", formations: [] },
+    ];
+    const query = { order: () => query, range: async () => ({ data: records }) };
+    mockSelectCount.mockReturnValue(query);
+    const res = await request(buildTestApp({ role: "punong" })).get("/complaints/punong-dashboard?scheduleOptions=true");
+    expect(res.status).toBe(200);
+    expect(res.body.map(({ id }) => id)).toEqual(["summons", "formed"]);
+    expect(res.body.every((record) => !Object.hasOwn(record, "formations"))).toBe(true);
+  });
 });
 
 describe("POST /complaints/track", () => {

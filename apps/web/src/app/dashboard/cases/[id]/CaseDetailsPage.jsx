@@ -66,8 +66,9 @@ export default function CaseDetailsPage({ params }) {
 
   if (error) {
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-md p-6 max-w-xl my-4 text-rose-700 font-medium text-sm">
+      <div role="alert" className="bg-rose-50 border border-rose-200 rounded-md p-6 max-w-xl my-4 text-rose-700 font-medium text-sm">
         {error}
+        {profile?.role === "punong" && <button type="button" onClick={load} className="admin-button admin-button-secondary mt-2 block">Retry</button>}
       </div>
     );
   }
@@ -77,16 +78,17 @@ export default function CaseDetailsPage({ params }) {
   const hasWorkflow = caseData.type === "Lupon" || caseData.type === "Non-Lupon";
   const isCaseParty = ["complainant", "respondent"].includes(profile?.role);
   const secretary = profile?.role === "secretary";
+  const punong = profile?.role === "punong";
   const luponMember = profile?.role === "lupon";
   const nonLupon = (secretary || luponMember) && caseData.type === "Non-Lupon";
-  const refined = luponMember || nonLupon || (secretary && caseData.type === "Lupon");
+  const refined = punong || luponMember || nonLupon || (secretary && caseData.type === "Lupon");
   const tabs = nonLupon || (luponMember && caseData.type !== "Lupon") ? NON_LUPON_TABS : TABS;
   const tab = tabs.includes(selectedTab) ? selectedTab : "Overview";
   const returnTo = searchParams?.get("returnTo");
   const backHref = isCaseParty ? "/dashboard/my-cases"
     : (secretary || profile?.role === "punong") && /^\/dashboard\/cases\?[^#\r\n]*$/.test(returnTo || "") ? returnTo : "/dashboard/cases";
   const backLabel = isCaseParty ? "Back to My Cases" : luponMember ? "Back to Assigned Cases" : "Back to Cases";
-  const workflow = luponMember ? caseData.luponWorkflow : caseData.secretaryWorkflow;
+  const workflow = punong ? caseData.punongWorkflow : luponMember ? caseData.luponWorkflow : caseData.secretaryWorkflow;
   const stage = workflow ? workflow.stage : caseData.workflow_stage;
 
   function tabKeys(event) {
@@ -164,7 +166,7 @@ export default function CaseDetailsPage({ params }) {
       {historyWarning && <p role="alert" className="text-danger">{historyWarning}</p>}
       <div id={refined ? "active-case-panel" : undefined} role={refined ? "tabpanel" : undefined}
         aria-labelledby={refined ? `case-tab-${tab}` : undefined} className={refined ? styles.panel : undefined}>
-      {tab === "Overview" && (refined ? <SecretaryCaseOverview caseData={caseData} stage={stage} /> : (
+      {tab === "Overview" && (refined ? <SecretaryCaseOverview caseData={caseData} stage={stage} showStatus={punong} /> : (
         <div className="bg-white rounded-lg border border-slate-200 p-6 max-w-3xl flex flex-col gap-5 shadow-xs">
           <div>
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-1.5">Narrative</h2>
@@ -184,12 +186,15 @@ export default function CaseDetailsPage({ params }) {
       {tab === "Workflow" && hasWorkflow && (refined
         ? <SecretaryCaseWorkflow caseData={caseData} stage={stage} member={luponMember} workflow={workflow} onUpdated={(warning) => { setHistoryWarning(warning); load(); }} />
         : <WorkflowTab caseId={id} caseData={caseData} onUpdated={load} />)}
-      {tab === "Workflow" && luponMember && !hasWorkflow && <section className={`admin-panel ${styles.card}`}>
+      {tab === "Workflow" && (luponMember || punong) && !hasWorkflow && <section className={`admin-panel ${styles.card}`}>
         <h2 className={styles.workflowHeading}>Case Workflow</h2>
-        <p className={styles.workflowEmpty}>Track the progress of your assigned case. No workflow stage has been recorded.</p>
+        <p className={styles.workflowEmpty}>{punong ? "Workflow transitions are unavailable until this case is classified." : "Track the progress of your assigned case. No workflow stage has been recorded."}</p>
       </section>}
-      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} />}
-      {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} member={luponMember} />}
+      {tab === "Schedules" && <SchedulesTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined} onRetryOptions={load} />}
+      {tab === "Pangkat" && <PangkatTab caseId={id} caseData={caseData} stage={stage} refined={refined} member={luponMember} onFormed={punong ? () => {
+        apiFetch(`/complaints/${id}`).then((updated) => setCaseData((current) => current?.id === updated.id ? updated : current))
+          .catch(() => setHistoryWarning("The formation was saved. Reload the case to refresh scheduling options."));
+      } : undefined} />}
       {tab === "Attendance" && <AttendanceTab caseId={id} caseData={caseData} stage={stage} historyOnly={nonLupon} refined={refined || profile?.role === "lupon"} />}
       {tab === "Documents" && <DocumentsTab caseId={id} caseData={caseData} nonLupon={nonLupon} refined={refined} />}
       </div>

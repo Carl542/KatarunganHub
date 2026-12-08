@@ -15,10 +15,10 @@ const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 const CAN_MANAGE_ROLES = ["punong", "secretary"];
 const MEMBER_FIELDS = ["chairpersonId", "secretaryId", "memberId"];
 
-export default function PangkatTab({ caseId, caseData, stage, refined = false, member = false }) {
+export default function PangkatTab({ caseId, caseData, stage, refined = false, member = false, onFormed }) {
   const profile = useCurrentProfile();
   const canManage = CAN_MANAGE_ROLES.includes(profile?.role)
-    && (!refined || (stage === "Pangkat formation" && caseData.status !== "Closed"));
+    && (!refined || (caseData.type === "Lupon" && stage === "Pangkat formation" && caseData.status !== "Closed"));
   const [members, setMembers] = useState(null);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -93,6 +93,7 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
       await apiFetch(`/complaints/${caseId}/pangkat`, { method: "POST", body: JSON.stringify(form) });
       setForm({ formationDate: "", chairpersonId: "", secretaryId: "", memberId: "", conflictNotes: "" });
       load();
+      onFormed?.();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -115,7 +116,7 @@ export default function PangkatTab({ caseId, caseData, stage, refined = false, m
     <tbody>
       {!formations.length && <tr><td className="px-4 py-16 text-center text-foreground-muted" colSpan={5}>No Pangkat formation recorded yet.</td></tr>}
       {formations.map((f) => <tr key={f.id} className="border-t">
-        <td className="px-4 py-2">{member ? manilaCalendarDate(f.formation_date) : f.formation_date || (refined ? "Not recorded" : "")}</td>
+        <td className="px-4 py-2">{member || profile?.role === "punong" ? manilaCalendarDate(f.formation_date) : f.formation_date || (refined ? "Not recorded" : "")}</td>
         <td className="px-4 py-2">{f.chairperson?.full_name || (refined ? "Not recorded" : "—")}</td>
         <td className="px-4 py-2">{f.secretary?.full_name || (refined ? "Not recorded" : "—")}</td>
         <td className="px-4 py-2">{f.member?.full_name || (refined ? "Not recorded" : "—")}</td>

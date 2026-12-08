@@ -7,13 +7,14 @@ import { apiFetch } from "@/lib/apiClient";
 import UserPicker from "@/components/UserPicker";
 import Icon from "@/components/Icon";
 import { canAccessDashboardRoute } from "@/lib/dashboardPermissions";
+import { punongFacilitators } from "@/lib/punongScheduling";
+import { PUNONG_CASES_API } from "@/lib/secretaryCaseSummary";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
 import styles from "./SchedulesPage.module.css";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const VIEWS = ["Month", "Week", "List"];
 const STAFF_ROLES = ["punong", "secretary", "lupon"];
-const LEGACY_TYPES = ["Punong Barangay mediation", "Pangkat conciliation", "Pangkat Hearing", "Follow-up conference"];
 const HEARING_COLORS = {
   Summons: "blue",
   "Punong Barangay mediation": "blue",
@@ -107,8 +108,8 @@ function HearingList({ records, canViewCase, filtered }) {
   </section>;
 }
 
-function scheduleDate(value, secretary) {
-  return new Date(value ? secretary ? value + "+08:00" : value : NaN);
+function scheduleDate(value) {
+  return new Date(value ? value + "+08:00" : NaN);
 }
 
 function nextManilaMinute(now) {
@@ -129,7 +130,9 @@ function PunongSchedules({ profile }) {
 
 function ScheduleCalendar({ profile, openNew = false }) {
   const secretary = profile?.role === "secretary";
+  const punong = profile?.role === "punong";
   const luponMember = profile?.role === "lupon";
+  const separateViewControls = punong || luponMember;
   const canSchedule = STAFF_ROLES.includes(profile?.role) && profile?.role !== "lupon";
   const today = calendarDay(Date.now());
   const [selected, setSelected] = useState(today);
@@ -142,9 +145,12 @@ function ScheduleCalendar({ profile, openNew = false }) {
   const [loadingCases, setLoadingCases] = useState(true);
   const [error, setError] = useState("");
   const [caseError, setCaseError] = useState("");
+  const [scheduleOptions, setScheduleOptions] = useState(null);
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
   const [showForm, setShowForm] = useState(openNew && profile?.role === "punong" && canSchedule);
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
+  const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   const newScheduleButton = useRef(null);
@@ -152,12 +158,17 @@ function ScheduleCalendar({ profile, openNew = false }) {
 
   const options = cases.filter((record) => record.status !== "Closed" && (!secretary || record.scheduleTypes?.length));
   const selectedCase = options.find(({ id }) => id === form.caseId);
-  const allowedTypes = selectedCase ? (secretary ? selectedCase.scheduleTypes : LEGACY_TYPES) : [];
+  const selectedId = selectedCase?.id;
+  const caseOptions = scheduleOptions?.id === selectedId ? scheduleOptions?.workflow : null;
+  const allowedTypes = (punong ? caseOptions?.scheduleTypes : selectedCase?.scheduleTypes) || [];
+  const hearingType = allowedTypes.includes(form.type) ? form.type : allowedTypes[0] || "";
+  const facilitators = punongFacilitators(selectedCase?.type, hearingType, caseOptions?.facilitators);
 
-  const date = scheduleDate(form.scheduledAt, secretary);
+  const date = scheduleDate(form.scheduledAt);
   const futureDate = date.getTime() > now;
-  const validVenue = !secretary || (form.venue.trim().length > 0 && form.venue.trim().length <= 180 && !/[\x00-\x1f]/.test(form.venue));
-  const ready = Boolean(canSchedule && !loadingCases && !caseError && allowedTypes.includes(form.type) && futureDate && validVenue);
+  const validVenue = form.venue.trim().length > 0 && form.venue.trim().length <= 180 && !/[\x00-\x1f]/.test(form.venue);
+  const validFacilitator = !punong || !form.facilitatorId || facilitators.some(({ id }) => id === form.facilitatorId);
+  const ready = Boolean(canSchedule && !loadingCases && !caseError && hearingType && futureDate && validVenue && validFacilitator);
 
   function loadSchedules() {
     setLoading(true);
@@ -169,14 +180,29 @@ function ScheduleCalendar({ profile, openNew = false }) {
   function loadCases() {
     setLoadingCases(true);
     setCaseError("");
-    apiFetch("/complaints?scheduleOptions=true").then(setCases)
+    apiFetch(punong ? `${PUNONG_CASES_API}?scheduleOptions=true` : "/complaints?scheduleOptions=true").then(setCases)
       .catch(() => setCaseError("Could not load cases eligible for scheduling.")).finally(() => setLoadingCases(false));
   }
 
   useEffect(() => {
     loadSchedules();
     if (canSchedule) loadCases();
-  }, [canSchedule]);
+  }, [canSchedule, punong]);
+
+  useEffect(() => {
+    if (!punong || !selectedId || !showForm) return;
+    const controller = new AbortController();
+    apiFetch(`/complaints/${selectedId}`, { signal: controller.signal })
+      .then(({ punongWorkflow }) => {
+        if (!controller.signal.aborted) {
+          setScheduleOptions({ id: selectedId, workflow: punongWorkflow || { scheduleError: true } });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setScheduleOptions({ id: selectedId, workflow: { scheduleError: true } });
+      });
+    return () => controller.abort();
+  }, [punong, selectedId, showForm, optionsAttempt]);
 
   useEffect(() => {
     if (!showForm) return;
@@ -189,8 +215,9 @@ function ScheduleCalendar({ profile, openNew = false }) {
     const currentTime = Date.now();
     const suggestedTime = `${new Date(selected).toISOString().slice(0, 10)}T09:00`;
     setNow(currentTime);
-    setForm({ ...emptyForm, scheduledAt: scheduleDate(suggestedTime, secretary).getTime() > currentTime ? suggestedTime : "" });
+    setForm({ ...emptyForm, scheduledAt: scheduleDate(suggestedTime).getTime() > currentTime ? suggestedTime : "" });
     setFormError("");
+    setSuccess("");
     setShowForm(true);
   }
 
@@ -212,12 +239,13 @@ function ScheduleCalendar({ profile, openNew = false }) {
     try {
       const { caseId, scheduledAt, ...fields } = form;
       await apiFetch(`/complaints/${caseId}/schedules`, {
-        method: "POST", body: JSON.stringify({ ...fields, scheduledAt: date.toISOString() }),
+        method: "POST", body: JSON.stringify({ ...fields, type: hearingType, scheduledAt: date.toISOString() }),
       });
       setSelected(calendarDay(date));
-      if (typeFilter && typeFilter !== form.type) setTypeFilter("");
+      if (typeFilter && typeFilter !== hearingType) setTypeFilter("");
       if (statusFilter && statusFilter !== "Scheduled") setStatusFilter("");
       closeForm();
+      if (punong) setSuccess("Hearing schedule saved.");
       loadSchedules();
       loadCases();
     } catch (failure) {
@@ -251,7 +279,7 @@ function ScheduleCalendar({ profile, openNew = false }) {
     .flatMap(([, records]) => records)
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at)) : [];
   const currentWeek = getWeekStart(today);
-  const metricEntries = luponMember ? matching : entries;
+  const metricEntries = separateViewControls ? matching : entries;
   const metrics = [
     ["Today", "calendar", metricEntries.filter(({ day }) => day === today).length],
     ["This Week", "calendar-days", metricEntries.filter(({ day }) => currentWeek <= day && day < currentWeek + 7 * DAY).length],
@@ -264,7 +292,7 @@ function ScheduleCalendar({ profile, openNew = false }) {
     {VIEWS.map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
   </div>;
 
-  return <div className={styles.page} data-lupon-schedules={luponMember || undefined}>
+  return <div className={styles.page} data-lupon-schedules={luponMember || undefined} data-punong-schedules={punong || undefined}>
     <header className={styles.header}>
       <div>
         <h1>{luponMember ? "Hearing Schedules" : "Mediation & Hearing Schedule"}</h1>
@@ -285,47 +313,59 @@ function ScheduleCalendar({ profile, openNew = false }) {
       </div>)}
     </div>
 
-    {showForm && canSchedule && <form className={`admin-panel ${styles.form}`} id="new-schedule-form" onSubmit={save} aria-labelledby="new-schedule-heading" aria-describedby={secretary ? "schedule-eligibility" : undefined}>
+    {showForm && canSchedule && <form className={`admin-panel ${styles.form}`} id="new-schedule-form" onSubmit={save} aria-labelledby="new-schedule-heading" aria-describedby="schedule-eligibility">
       <h2 id="new-schedule-heading">New Schedule</h2>
-      {secretary && <p id="schedule-eligibility" className={styles.formHelp}>
-        Choose an eligible Lupon case. Hearing types depend on its current workflow stage.
-      </p>}
+      <p id="schedule-eligibility" className={styles.formHelp}>{secretary
+        ? "Choose an eligible Lupon case. Hearing types depend on its current workflow stage."
+        : "Choose an eligible case to load its available hearing types and facilitators."}</p>
       <div className={styles.formFields}>
         <label><span>Select Case <span className={styles.required} aria-hidden="true">*</span></span>
           <select required value={form.caseId} disabled={saving || loadingCases || Boolean(caseError)}
             onChange={(event) => {
               const caseId = event.target.value;
               const record = options.find(({ id }) => id === caseId);
-              setForm({ ...form, caseId, type: record ? (secretary ? record.scheduleTypes[0] : LEGACY_TYPES[0]) : "", facilitatorId: "" });
+              setScheduleOptions(null);
+              setForm({ ...form, caseId, type: record?.scheduleTypes?.[0] || "", facilitatorId: "" });
             }}>
             <option value="">Select an eligible case</option>
             {options.map((record) => <option key={record.id} value={record.id}>{record.reference_number} {"\u2014"} {record.title}</option>)}
           </select>
         </label>
         <label><span>Hearing Type <span className={styles.required} aria-hidden="true">*</span></span>
-          <select required value={allowedTypes.includes(form.type) ? form.type : ""} disabled={!allowedTypes.length || saving}
+          <select required value={hearingType} disabled={!allowedTypes.length || saving}
             onChange={(event) => setForm({ ...form, type: event.target.value, facilitatorId: "" })}>
-            {!allowedTypes.length && <option value="">Select a case first</option>}
+            {!allowedTypes.length && <option value="">{!selectedCase ? "Select a case first" : "No hearing type selected"}</option>}
             {allowedTypes.map((type) => <option key={type}>{type}</option>)}
           </select>
         </label>
-        <label><span>Date &amp; Time {secretary && "(Asia/Manila)"} <span className={styles.required} aria-hidden="true">*</span></span>
+        <label><span>Date &amp; Time (Asia/Manila) <span className={styles.required} aria-hidden="true">*</span></span>
           <input required type="datetime-local" value={form.scheduledAt} disabled={saving}
-            min={secretary ? nextManilaMinute(now) : undefined}
+            min={nextManilaMinute(now)}
             aria-invalid={Boolean(form.scheduledAt && !futureDate)}
             aria-describedby={form.scheduledAt && !futureDate ? "schedule-time-error" : undefined}
             onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })} />
           {form.scheduledAt && !futureDate && <span id="schedule-time-error" className="text-danger">Choose a future date and time.</span>}
         </label>
-        <label><span>Venue {secretary && <span className={styles.required} aria-hidden="true">*</span>}</span><input required={secretary} maxLength={secretary ? 180 : undefined} value={form.venue} disabled={saving} onChange={(event) => setForm({ ...form, venue: event.target.value })} /></label>
+        <label><span>Venue <span className={styles.required} aria-hidden="true">*</span></span><input required maxLength={180} value={form.venue} disabled={saving} onChange={(event) => setForm({ ...form, venue: event.target.value })} /></label>
         <label>Facilitator (optional)
-          <UserPicker roles={form.type === "Punong Barangay mediation" && secretary ? ["punong"] : STAFF_ROLES}
-            disabled={!allowedTypes.length || saving} value={form.facilitatorId} onChange={(id) => setForm({ ...form, facilitatorId: id })} placeholder="Select facilitator" />
+          {punong ? <select disabled={!hearingType || saving} value={form.facilitatorId}
+            onChange={(event) => setForm({ ...form, facilitatorId: event.target.value })}>
+            <option value="">Select facilitator</option>
+            {facilitators.map(({ id, full_name }) => <option key={id} value={id}>{full_name}</option>)}
+          </select> : <UserPicker roles={hearingType === "Punong Barangay mediation" ? ["punong"] : STAFF_ROLES}
+            disabled={!allowedTypes.length || saving} value={form.facilitatorId} onChange={(id) => setForm({ ...form, facilitatorId: id })} placeholder="Select facilitator" />}
         </label>
       </div>
       {loadingCases && <p role="status">Loading eligible cases...</p>}
       {caseError && <div><p role="alert">{caseError}</p><button type="button" className="admin-button admin-button-secondary" onClick={loadCases}>Retry loading cases</button></div>}
       {!loadingCases && !caseError && !options.length && <p>No cases are currently eligible for scheduling.</p>}
+      {punong && selectedCase && (!caseOptions ? <p role="status">Loading hearing options...</p>
+        : caseOptions.scheduleError ? <div><p role="alert">Could not load hearing options.</p>
+          <button type="button" className="admin-button admin-button-secondary" onClick={() => {
+            setScheduleOptions(null);
+            setOptionsAttempt((attempt) => attempt + 1);
+          }}>Retry hearing options</button></div>
+          : !allowedTypes.length && <p role="status">This case is no longer eligible for scheduling.</p>)}
       {formError && <p role="alert" className="text-danger">{formError}</p>}
       <div className={styles.formActions}>
         <button type="button" className="admin-button admin-button-secondary" onClick={closeForm} disabled={saving}>Cancel</button>
@@ -334,6 +374,7 @@ function ScheduleCalendar({ profile, openNew = false }) {
         </button>
       </div>
     </form>}
+    {success && <p role="status" className="text-sm text-accent">{success}</p>}
 
     {loading ? <p role="status" className={`admin-panel ${styles.message}`}>Loading schedules...</p>
       : error ? <div className={`admin-panel ${styles.message}`}><p role="alert">{error}</p>
@@ -352,25 +393,25 @@ function ScheduleCalendar({ profile, openNew = false }) {
               </button>)}
                 <h2 aria-live="polite">{period}</h2>
               </div>
-              {luponMember && viewControls}
+              {separateViewControls && viewControls}
             </div>
             <div className={styles.filters}>
-              {!luponMember && viewControls}
+              {!separateViewControls && viewControls}
               <label>Hearing Type<select aria-label="Hearing Type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                 <option value="">All hearing types</option>{types.map((type) => <option key={type}>{type}</option>)}
               </select></label>
               <label>Status<select aria-label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}
               </select></label>
-              {luponMember && <button type="button" className="admin-button admin-button-secondary"
+              {separateViewControls && <button type="button" className="admin-button admin-button-secondary"
                 disabled={!typeFilter && !statusFilter} onClick={() => { setTypeFilter(""); setStatusFilter(""); }}>
                 Reset Filters
               </button>}
             </div>
           </header>
-          {luponMember && view !== "List" && !days.some((day) => visible.has(day)) && <p className={styles.calendarEmpty} role="status">
+          {separateViewControls && view !== "List" && !days.some((day) => visible.has(day)) && <p className={styles.calendarEmpty} role="status">
             {typeFilter || statusFilter ? "No hearings match these filters in the current view."
-              : schedules.length ? "No hearings scheduled in the current view." : "No hearings scheduled for your assigned cases."}
+              : schedules.length || punong ? "No hearings scheduled in the current view." : "No hearings scheduled for your assigned cases."}
           </p>}
           {view === "List" ? <HearingList records={monthRecords}
             canViewCase={canAccessDashboardRoute(profile?.role, "/dashboard/cases/[id]")}

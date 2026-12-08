@@ -19,13 +19,16 @@ router.post("/", requireAuth, requireRole(...STAFF_ROLES), requireCaseAccess, re
   }
 
   const supabase = getSupabaseClient();
-  if (req.complaint.type === "Lupon") {
+  const requiresSchedule = req.complaint.type === "Lupon";
+  if (requiresSchedule || req.user.role === "punong") {
     if (req.complaint.status === "Closed" || req.complaint.workflow_stage === "Closed") {
       return res.status(409).json({ error: "Attendance is read-only for a closed case." });
     }
     if (!ATTENDANCE_VALUES.includes(complainantAttendance) || !ATTENDANCE_VALUES.includes(respondentAttendance)) {
       return res.status(400).json({ error: "Select an attendance status for both parties." });
     }
+  }
+  if (requiresSchedule || (req.user.role === "punong" && scheduleId)) {
     if (typeof scheduleId !== "string" || !UUID.test(scheduleId)) {
       return res.status(400).json({ error: "Select the applicable hearing schedule." });
     }

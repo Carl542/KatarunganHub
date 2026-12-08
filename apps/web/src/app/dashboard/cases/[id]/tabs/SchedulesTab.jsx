@@ -5,16 +5,18 @@ import { apiFetch } from "@/lib/apiClient";
 import Icon from "@/components/Icon";
 import UserPicker from "@/components/UserPicker";
 import { useCurrentProfile } from "@/lib/useCurrentProfile";
+import { punongFacilitators } from "@/lib/punongScheduling";
 
 import { manilaDateTime } from "../caseDate";
 import styles from "../SecretaryCaseDetails.module.css";
 
 const STAFF_ROLES = ["admin", "punong", "secretary", "lupon"];
 
-export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
+export default function SchedulesTab({ caseId, caseData, stage, historyOnly = false, refined = false, onRetryOptions }) {
   const profile = useCurrentProfile();
   const member = profile?.role === "lupon";
-  const types = member ? caseData.luponWorkflow?.scheduleTypes || [] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
+  const punong = profile?.role === "punong";
+  const types = member ? caseData.luponWorkflow?.scheduleTypes || [] : punong ? caseData.punongWorkflow?.scheduleTypes || [] : refined ? caseData.secretaryWorkflow?.scheduleTypes || [] : [
     "Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference",
   ];
   const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role) && types.length > 0;
@@ -23,8 +25,14 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
   const [schedules, setSchedules] = useState([]);
   const [form, setForm] = useState({ type: types[0] || "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
+  const scheduledAt = Date.parse(form.scheduledAt + "+08:00");
+  const valid = types.includes(form.type) && scheduledAt > Date.now() && form.venue.trim().length > 0
+    && form.venue.trim().length <= 180 && !/[\x00-\x1f]/.test(form.venue);
+  const facilitators = member ? caseData.luponWorkflow?.facilitators
+    : punongFacilitators(caseData.type, form.type, caseData.punongWorkflow?.facilitators);
 
   function load() {
     setLoading(true);
@@ -42,10 +50,11 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || (punong && !valid)) return;
     inFlight.current = true;
     setSaving(true);
     setError("");
+    setSuccess("");
     try {
       const scheduledDate = form.scheduledAt ? new Date(refined ? form.scheduledAt + "+08:00" : form.scheduledAt).toISOString() : null;
       await apiFetch(`/complaints/${caseId}/schedules`, {
@@ -53,6 +62,7 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
         body: JSON.stringify({ ...form, scheduledAt: scheduledDate }),
       });
       setForm({ type: types[0] || "", scheduledAt: "", venue: "Barangay Hall", facilitatorId: "" });
+      if (punong) setSuccess("Hearing schedule saved.");
       load();
     } catch (err) {
       setError(err.message);
@@ -100,8 +110,11 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
         <span aria-hidden="true"><Icon name={member ? "info" : "lock"} /></span>
         <div>
           <h3 id="schedule-restriction-heading">{member ? "Read-only schedule history" : "Scheduling unavailable"}</h3>
-          <p>{profile?.role === "lupon" ? "Only the assigned Pangkat chairperson can add Pangkat hearings at an eligible stage." : "New schedules are restricted to eligible workflow stages."} Existing schedules remain available below.</p>
+          <p>{caseData.punongWorkflow?.scheduleError ? "Scheduling options could not be verified."
+            : member ? "Only the assigned Pangkat chairperson can add Pangkat hearings at an eligible stage."
+            : "New schedules require an eligible stage and any applicable Pangkat formation."} Existing schedules remain available below.</p>
           <p><strong>Current stage</strong> <span>{stage || "Not recorded"}</span></p>
+          {caseData.punongWorkflow?.scheduleError && <button type="button" onClick={onRetryOptions} className="admin-button admin-button-secondary mt-2">Retry scheduling options</button>}
         </div>
       </aside>}
       {canManage && (
@@ -112,7 +125,7 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
             <span className={labelClass}>Type</span>
             <select
               value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value })}
+              onChange={(e) => setForm({ ...form, type: e.target.value, ...(punong && { facilitatorId: "" }) })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
             >
               {types.map((type) => <option key={type}>{type}</option>)}
@@ -132,6 +145,7 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
             <span className={labelClass}>Venue</span>
             <input
               required={refined}
+              maxLength={punong ? 180 : undefined}
               value={form.venue}
               onChange={(e) => setForm({ ...form, venue: e.target.value })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
@@ -139,11 +153,11 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelClass}>Facilitator (optional)</span>
-            {member ? <select value={form.facilitatorId}
+            {member || punong ? <select value={form.facilitatorId}
               onChange={(event) => setForm({ ...form, facilitatorId: event.target.value })}
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary">
               <option value="">Select facilitator</option>
-              {caseData.luponWorkflow.facilitators.map((person) =>
+              {facilitators?.map((person) =>
                 <option key={person.id} value={person.id}>{person.full_name}</option>)}
             </select> : <UserPicker
               roles={refined ? (form.type === "Punong Barangay mediation" ? ["punong"] : ["punong", "secretary", "lupon"]) : STAFF_ROLES}
@@ -153,13 +167,14 @@ export default function SchedulesTab({ caseId, caseData, stage, historyOnly = fa
             />}
           </label>
         </div>
-        <button type="submit" disabled={saving} className={refined ? "admin-button admin-button-primary justify-self-start" : "bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4"}>
+        <button type="submit" disabled={saving || (punong && !valid)} className={refined ? "admin-button admin-button-primary justify-self-start" : "bg-primary text-white rounded-sm hover:bg-primary/90 transition-colors min-h-11 py-2 font-medium self-start px-4"}>
           Add schedule
         </button>
       </form>
       )}
 
       {error && <p role="alert" className="text-danger text-sm">{error}</p>}
+      {success && <p role="status" className="text-accent text-sm">{success}</p>}
       {refined ? <section className={`admin-panel ${styles.scheduleHistory} ${member ? styles.memberHistory : ""}`} aria-labelledby="schedule-history-heading">
         <header>
           <h3 id="schedule-history-heading" className={styles.workflowHeading}>Schedule History</h3>

@@ -19,6 +19,12 @@ export function luponScheduleTypes(record) {
     ? scheduleTypes[record.workflow_stage] : [];
 }
 
+export function punongScheduleTypes(record, hasPangkat = true) {
+  if (record.status === "Closed" || record.workflow_stage === "Closed") return [];
+  return record.type === "Lupon" ? luponScheduleTypes(record).filter((type) => hasPangkat || !isPangkatHearing(type))
+    : ["Summons", "Punong Barangay mediation", "Pangkat conciliation", "Follow-up conference"];
+}
+
 export function isPangkatHearing(type) {
   return pangkatHearingTypes.includes(type);
 }

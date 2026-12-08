@@ -57,6 +57,7 @@ function AttendanceBadge({ value, refined }) {
 export default function AttendanceTab({ caseId, caseData, stage, historyOnly = false, refined = false }) {
   const profile = useCurrentProfile();
   const member = profile?.role === "lupon";
+  const unscheduledAllowed = profile?.role === "punong" && caseData.type !== "Lupon";
   const canManage = !historyOnly && STAFF_ROLES.includes(profile?.role)
     && (profile?.role !== "lupon" || (caseData?.pangkatPosition === "secretary"
       && caseData.type === "Lupon" && caseData.status !== "Closed" && caseData.workflow_stage === "Pangkat conciliation")) && (!refined || (caseData.status !== "Closed" && stage !== "Closed"));
@@ -91,7 +92,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
     ["Scheduled", "Completed"].includes(schedule.status) && Date.parse(schedule.scheduled_at) <= Date.now()
       && (profile?.role !== "lupon" || ["Pangkat conciliation", "Pangkat Hearing"].includes(schedule.type))) : schedules;
   const selectedSchedule = availableSchedules.find((schedule) => schedule.id === form.scheduleId);
-  const isPangkat = ["Pangkat conciliation", "Pangkat Hearing"].includes(selectedSchedule?.type);
+  const isPangkat = !unscheduledAllowed && ["Pangkat conciliation", "Pangkat Hearing"].includes(selectedSchedule?.type);
   const hearingDay = isPangkat ? manilaDay.format(new Date(selectedSchedule.scheduled_at)) : null;
   const priorFormations = hearingDay ? formations.filter(({ formation_date }) => formation_date && formation_date <= hearingDay)
     .sort((a, b) => b.formation_date.localeCompare(a.formation_date)) : [];
@@ -101,13 +102,13 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
   const verifiedPanel = recordPanel && priorFormations[0]?.formation_date !== priorFormations[1]?.formation_date
     && panelMembers.every(({ name, id }) => name && id) && new Set(panelMembers.map(({ id }) => id)).size === 3;
   const panelIssue = refined && isPangkat && (loadingFormations || formationError || !verifiedPanel);
-  const ready = selectedSchedule && form.complainantAttendance && form.respondentAttendance
+  const ready = (selectedSchedule || (unscheduledAllowed && form.scheduleId === "unscheduled")) && form.complainantAttendance && form.respondentAttendance
     && !panelIssue && (!isPangkat || panelMembers.every(({ key }) => pangkatAttendance[key]));
   const restriction = !canManage ? (member
     ? "Only the designated Pangkat secretary can record attendance during conciliation on an open case."
     : "Attendance is read-only for this case.")
     : hearingError ? "Hearing eligibility could not be verified."
-    : !availableSchedules.length ? "Recording opens when an eligible hearing for this case has reached its scheduled time."
+    : !availableSchedules.length && !unscheduledAllowed ? "Recording opens when an eligible hearing for this case has reached its scheduled time."
     : "";
   const showForm = canManage && (!refined || (!loadingHearings && !restriction));
   const labelClass = refined ? "text-sm font-medium text-foreground-muted" : "text-xs font-medium tracking-wide uppercase text-foreground-muted";
@@ -153,6 +154,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
     setSaving(true);
     setError("");
     try {
+      const scheduleId = form.scheduleId === "unscheduled" ? "" : form.scheduleId;
       const luponAttendance = recordPanel ? panelMembers
         .filter(({ name }) => name)
         .map(({ key, label, name }) => `${name} (${label}): ${pangkatAttendance[key]}`)
@@ -160,7 +162,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
 
       if (file) {
         const formData = new FormData();
-        formData.append("scheduleId", form.scheduleId || "");
+        formData.append("scheduleId", scheduleId);
         formData.append("complainantAttendance", form.complainantAttendance);
         formData.append("respondentAttendance", form.respondentAttendance);
         formData.append("luponAttendance", luponAttendance);
@@ -175,7 +177,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
       } else {
         await apiFetch(`/complaints/${caseId}/attendance`, {
           method: "POST",
-          body: JSON.stringify({ ...form, luponAttendance }),
+          body: JSON.stringify({ ...form, scheduleId, luponAttendance }),
         });
       }
 
@@ -217,7 +219,10 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
         {records.map((r) => {
           const hearing = schedules.find((schedule) => schedule.id === r.schedule_id);
           return <tr key={r.id} className="border-t">
-            {refined && <td>{hearing ? <>{hearing.type}<br />{manilaDateTime(hearing.scheduled_at)}</> : "Not recorded"}</td>}
+            {refined && <td>
+              {hearing ? <>{hearing.type}<br />{manilaDateTime(hearing.scheduled_at)}</> : "Not recorded"}
+              {profile?.role === "punong" && <small className="block text-foreground-muted">Recorded {manilaDateTime(r.created_at)}</small>}
+            </td>}
             <td className="px-4 py-2">
               <AttendanceBadge refined={refined} value={r.complainant_attendance} />
             </td>
@@ -300,6 +305,7 @@ export default function AttendanceTab({ caseId, caseData, stage, historyOnly = f
               className="border border-border rounded-sm px-3 py-2 min-h-11 bg-white focus-visible:outline-3 focus-visible:outline-primary"
             >
               <option value="">{refined ? "Select a hearing schedule" : "No specific schedule"}</option>
+              {unscheduledAllowed && <option value="unscheduled">Unscheduled proceeding</option>}
               {availableSchedules.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.type} — {refined ? manilaDateTime(s.scheduled_at) : new Date(s.scheduled_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}

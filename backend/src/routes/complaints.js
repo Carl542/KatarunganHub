@@ -7,7 +7,7 @@ import * as luponWorkflow from "../lib/workflowDefinitions.js";
 import * as nonLuponWorkflow from "../lib/nonLuponDefinitions.js";
 import { notify } from "../lib/notify.js";
 import { logAudit } from "../lib/auditLog.js";
-import { isPangkatHearing, luponScheduleTypes, luponTransitionIssue, PANGKAT_SCHEDULING_STAGES, UUID } from "../lib/luponCaseRules.js";
+import { isPangkatHearing, latestFormation, luponScheduleTypes, luponTransitionIssue, PANGKAT_SCHEDULING_STAGES, punongScheduleTypes, UUID } from "../lib/luponCaseRules.js";
 
 function workflowModuleFor(type) {
   return type === "Non-Lupon" ? nonLuponWorkflow : luponWorkflow;
@@ -220,7 +220,9 @@ async function staffDashboardCases(req, res) {
   res.set("Cache-Control", "no-store");
   const baseFields = "id, reference_number, title, type, status, workflow_stage, filed_at";
   const hearingFields = "hearings:mediation_schedules(id,type,status,scheduled_at,attendance:attendance_records(complaint_id,complainant_attendance,respondent_attendance,created_at))";
-  const fields = req.query.hearings === "true" ? `${baseFields}, ${hearingFields}` : baseFields;
+  const scheduleOptions = req.user.role === "punong" && req.query.scheduleOptions === "true";
+  const fields = scheduleOptions ? `${baseFields}, formations:pangkat_formations(id)`
+    : req.query.hearings === "true" ? `${baseFields}, ${hearingFields}` : baseFields;
   const supabase = getSupabaseClient();
   const cases = [];
   const batchSize = 500;
@@ -228,8 +230,14 @@ async function staffDashboardCases(req, res) {
     const { data, error } = await supabase.from("complaints").select(fields)
       .order("filed_at", { ascending: false }).order("id", { ascending: false })
       .range(offset, offset + batchSize - 1);
-    if (error) return res.status(500).json({ error: "Could not load Secretary case records." });
-    cases.push(...data);
+    if (error) return res.status(500).json({ error: "Could not load case records." });
+    if (scheduleOptions) {
+      for (const { formations, ...record } of data) {
+        if (punongScheduleTypes(record, Boolean(formations?.length)).length) cases.push(record);
+      }
+    } else {
+      cases.push(...data);
+    }
     if (data.length < batchSize) return res.json(cases);
   }
 }
@@ -283,6 +291,36 @@ router.get("/:id", requireAuth, requireRole("punong", "secretary", "lupon", "com
   const isStaff = ["punong", "secretary", "lupon"].includes(req.user.role);
   if (!isStaff && !isParty) return res.status(403).json({ error: "Forbidden" });
 
+  if (req.user.role === "punong") {
+    const workflow = workflowModuleFor(data.type);
+    const stage = data.status === "Closed" ? "Closed" : data.type === "Lupon"
+      ? data.workflow_stage || workflow.STAGES[0]
+      : data.type === "Non-Lupon" ? workflow.resolveStage(data) : null;
+    const outcomes = workflow.canActOnStage(stage, "punong")
+      ? workflow.getAllowedOutcomes(stage).map((outcome) => ({ outcome, nextStage: workflow.getNextStage(stage, outcome) }))
+      : [];
+    let scheduleTypes = punongScheduleTypes(data);
+    let facilitators = [];
+    if (scheduleTypes.length) {
+      try {
+        const formation = data.type === "Lupon" && scheduleTypes.some(isPangkatHearing)
+          ? await latestFormation(supabase, data.id) : null;
+        scheduleTypes = punongScheduleTypes(data, Boolean(formation));
+        if (scheduleTypes.length) {
+          const { data: profiles, error: lookupError } = await supabase.from("profiles").select("id,full_name,role")
+            .eq("status", "Active").in("role", ["punong", "secretary", "lupon"]).order("full_name");
+          if (lookupError) throw lookupError;
+          const panel = formation ? [formation.chairperson_id, formation.secretary_id, formation.member_id] : [];
+          facilitators = profiles.filter(({ role }) => ["punong", "secretary", "lupon"].includes(role))
+            .map(({ id, full_name, role }) => ({ id, full_name, role, onPanel: panel.includes(id) }));
+        }
+      } catch {
+        return res.json({ ...data, punongWorkflow: { stage, outcomes, scheduleTypes: [], facilitators: [], scheduleError: true } });
+      }
+    }
+    return res.json({ ...data, punongWorkflow: { stage, outcomes, scheduleTypes, facilitators } });
+  }
+
   if (req.user.role === "secretary" && ["Lupon", "Non-Lupon"].includes(data.type)) {
     const workflow = workflowModuleFor(data.type);
     const lupon = data.type === "Lupon";
@@ -311,6 +349,10 @@ router.patch("/:id/jurisdiction", requireAuth, requireRole("punong", "secretary"
   const { data: existing, error: lookupError } = await supabase.from("complaints")
     .select("type, status, workflow_stage").eq("id", req.params.id).single();
   if (lookupError || !existing) return res.status(404).json({ error: "Case not found" });
+  if (req.user.role === "punong" && (existing.status === "Closed"
+    || (existing.type !== "Pending classification" && existing.type !== "Lupon"))) {
+    return res.status(409).json({ error: "Jurisdiction review is unavailable for this case." });
+  }
   if (existing.type === "Lupon" && (existing.status === "Closed" || existing.workflow_stage !== "Jurisdiction review")) {
     return res.status(409).json({ error: "Jurisdiction review is available only at the jurisdiction stage." });
   }
@@ -319,6 +361,9 @@ router.patch("/:id/jurisdiction", requireAuth, requireRole("punong", "secretary"
     .update(updates)
     .eq("id", req.params.id);
   if (existing.type === "Lupon") update = update.eq("workflow_stage", "Jurisdiction review").neq("status", "Closed");
+  if (req.user.role === "punong" && existing.type === "Pending classification") {
+    update = update.eq("type", existing.type).neq("status", "Closed");
+  }
   const { data, error } = await update.select().single();
 
   if (error) return res.status(500).json({ error: error.message });

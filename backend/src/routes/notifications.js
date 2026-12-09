@@ -8,7 +8,7 @@ const router = Router();
 const batchSize = 250;
 
 function safeMessage(message) {
-  return message
+  return (typeof message === "string" ? message : "")
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<[^>]*>/g, "")
     .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, "")
@@ -20,7 +20,7 @@ function safeMessage(message) {
 }
 
 function maskedContact(phone) {
-  const digits = phone?.replace(/\D/g, "");
+  const digits = typeof phone === "string" ? phone.replace(/\D/g, "") : "";
   return digits?.length >= 7 ? `•••• ${digits.slice(-4)}` : null;
 }
 
@@ -33,17 +33,18 @@ function safeStaffMessage(message) {
     .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, "[credential hidden]");
 }
 
-function monitoringEntry(row, secretary = false) {
-  const isSms = row.channel?.trim().toLowerCase() === "sms";
-  const evidence = describeSmsStatus(row.status);
-  const delivery = !secretary || isSms ? evidence : {
+function monitoringEntry(row, staffHistory = false) {
+  const channel = typeof row.channel === "string" ? row.channel.trim() : "";
+  const isSms = channel.toLowerCase() === "sms";
+  const evidence = describeSmsStatus(typeof row.status === "string" ? row.status : null);
+  const delivery = !staffHistory || isSms ? evidence : {
     status: evidence.status,
     deliveryDetail: "No delivery confirmation was recorded for this channel.",
   };
   return {
     id: row.id,
-    message: secretary ? safeStaffMessage(row.message) : safeMessage(row.message),
-    channel: !secretary || isSms ? "SMS" : row.channel,
+    message: staffHistory ? safeStaffMessage(row.message) : safeMessage(row.message),
+    channel: !staffHistory || isSms ? "SMS" : channel,
     ...delivery,
     created_at: row.created_at,
     complaint_id: row.complaint_id,
@@ -61,12 +62,13 @@ async function monitoring(req, res) {
   }
 
   const secretary = req.user.role === "secretary";
+  const admin = req.user.role === "admin";
   // Secretary case access covers existing cases. Exclude unlinked and orphaned
   // notifications, including any system-wide or test messages.
   const caseJoin = secretary ? "complaints!inner" : "complaints";
   let query = getSupabaseClient().from("notifications")
     .select(`${monitoringFields}, complaint:${caseJoin}(reference_number), ${recipientFields}`);
-  if (!secretary) query = query.ilike("channel", "sms");
+  if (admin) query = query.ilike("channel", "sms");
 
   const { data, error } = await query
     .order("created_at", { ascending: false })
@@ -76,13 +78,14 @@ async function monitoring(req, res) {
 
   const scoped = secretary ? data.filter((row) => row.complaint_id && row.complaint) : data;
   return res.json({
-    entries: scoped.map((row) => monitoringEntry(row, secretary)),
+    entries: scoped.map((row) => monitoringEntry(row, !admin)),
     nextOffset: data.length === batchSize ? offset + batchSize : null,
   });
 }
 
 router.get("/admin", requireAuth, requireRole("admin"), monitoring);
 router.get("/secretary", requireAuth, requireRole("secretary"), monitoring);
+router.get("/punong", requireAuth, requireRole("punong"), monitoring);
 
 async function luponNotifications(req, res, supabase) {
   res.set("Cache-Control", "no-store");
@@ -126,6 +129,19 @@ router.get("/", requireAuth, async (req, res) => {
       return { id, message, channel, status: status === "Pending" ? "Queued" : status, created_at, complaint_id, complaint };
     }));
   }
+  if (req.user.role === "punong") {
+    // Preserve the legacy array response while applying the same privacy boundary.
+    res.set("Cache-Control", "no-store");
+    const { data, error } = await supabase.from("notifications")
+      .select(`${monitoringFields}, complaint:complaints(reference_number)`)
+      .order("created_at", { ascending: false });
+    if (error) return res.status(500).json({ error: "Could not load notifications." });
+    return res.json(data.map((row) => {
+      const { id, message, channel, status, created_at, complaint_id, complaint } = monitoringEntry(row, true);
+      return { id, message, channel, status: status === "Pending" ? "Queued" : status, created_at, complaint_id, complaint };
+    }));
+  }
+
   let query = supabase.from("notifications").select(req.user.role === "admin"
     ? "id, message, channel, status, created_at, complaint_id, complaint:complaints(reference_number)"
     : "*, complaint:complaints(reference_number)");

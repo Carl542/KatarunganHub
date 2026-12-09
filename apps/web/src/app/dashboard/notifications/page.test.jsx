@@ -52,37 +52,42 @@ it("lets a Secretary browse, filter, and export notification history without man
   expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/notifications/secretary?offset=0", { signal: expect.any(AbortSignal) });
 });
 
-it("renders populated Punong history and its existing summary, including safe optional fields", async () => {
+it("uses the Punong read-only API and changes summary and history only after applying filters", async () => {
   profile.role = "punong";
-  apiFetch.mockResolvedValue([
+  apiFetch.mockResolvedValue({ entries: [
     { id: "first", status: "Sent", channel: "SMS", message: "Hearing reminder", created_at: "2026-12-05T00:00:00Z" },
-    { id: "second", status: "Queued", channel: "SMS", message: null },
+    { id: "second", status: "Pending", channel: "SMS", message: "" },
     { id: "third", status: "Failed", channel: "SMS", message: "Sending failed", created_at: "invalid" },
-    { id: "fourth", status: "constructor", channel: [], message: {}, complaint: { reference_number: {} } },
-  ]);
+    { id: "fourth", status: "Unverified", channel: "Email", message: "" },
+  ], nextOffset: null });
 
   render(<NotificationsPage />);
   expect(screen.getByRole("status").textContent).toContain("Loading notifications");
   const table = await screen.findByRole("table");
   expect(within(table).getAllByRole("row")).toHaveLength(5);
-  expect(within(table).getAllByText("Not recorded")).toHaveLength(3);
-  expect(screen.getByText("25% submitted")).toBeTruthy();
-  expect(screen.getByText("All Notifications").parentElement.nextElementSibling.textContent).toBe("4");
-  expect(screen.getByText("Pending").parentElement.nextElementSibling.textContent).toBe("1");
-  expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/notifications", { signal: expect.any(AbortSignal) });
+  const total = screen.getByText("Total Notifications").parentElement.querySelector("dd");
+  expect(total.textContent).toBe("4");
+  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "Unverified" } });
+  expect(total.textContent).toBe("4");
+  fireEvent.click(screen.getByRole("button", { name: "Apply Filters" }));
+  expect(total.textContent).toBe("1");
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Reset Filters" }));
+  expect(total.textContent).toBe("4");
+  expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/notifications/punong?offset=0", { signal: expect.any(AbortSignal) });
 });
 
 it("recovers Punong history from an API error and invalid response through Retry", async () => {
   profile.role = "punong";
   apiFetch.mockRejectedValueOnce(new Error("private API diagnostics"))
     .mockResolvedValueOnce({ entries: [] })
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce({ entries: [], nextOffset: null });
   render(<NotificationsPage />);
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Could not load notifications.");
+  expect(await screen.findByText("Could not load notifications.")).toBeTruthy();
   expect(screen.queryByText("private API diagnostics")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Could not load notifications.");
+  expect(await screen.findByText("Could not load notifications.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("No notifications yet.")).toBeTruthy();
   expect(apiFetch).toHaveBeenCalledTimes(3);

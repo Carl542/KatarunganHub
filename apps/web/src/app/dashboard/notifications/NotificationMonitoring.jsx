@@ -8,6 +8,14 @@ import StaffNotificationHistory, { notificationDate } from "./StaffNotificationH
 const defaults = { dateRange: "all", channel: "all", status: "all", caseId: "all" };
 const pageSizes = [10, 25, 50];
 const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", dateStyle: "short" });
+const manilaDay = new Intl.DateTimeFormat("en", {
+  timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit",
+});
+function calendarKey(date) {
+  const parts = Object.fromEntries(manilaDay.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 const calendarRanges = { today: 1, "7days": 7, "30days": 30 };
 
 function csvCell(value) {
@@ -16,7 +24,7 @@ function csvCell(value) {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-function exportCsv(rows) {
+function exportCsv(rows, punong) {
   const values = [
     ["Recorded at (Asia/Manila)", "Channel", "Status", "Case reference", "Recipient role", "Masked current contact"],
     ...rows.map((row) => [notificationDate(row.created_at), row.channel, row.status,
@@ -26,28 +34,34 @@ function exportCsv(rows) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `notifications-${calendar.format(new Date())}.csv`;
+  link.download = `notifications-${punong ? calendarKey(new Date()) : calendar.format(new Date())}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function NotificationMonitoring({ secretary = false }) {
+export default function NotificationMonitoring({ secretary = false, punong = false }) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(defaults);
+  const [applied, setApplied] = useState({ query: "", filters: defaults });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     const controller = new AbortController();
-    const scope = secretary ? "secretary" : "admin";
+    const scope = punong ? "punong" : secretary ? "secretary" : "admin";
     async function load() {
       const entries = new Map();
       let offset = 0;
       do {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
         const batch = await apiFetch(`/notifications/${scope}?offset=${offset}`, { signal });
+        if (punong && (!Array.isArray(batch?.entries) ||
+          batch.entries.some((row) => !row || !["string", "number"].includes(typeof row.id) || typeof row.status !== "string") ||
+          (batch.nextOffset !== null && (!Number.isSafeInteger(batch.nextOffset) || batch.nextOffset <= offset)))) {
+          throw new Error("Invalid notification history response.");
+        }
         for (const row of batch.entries) entries.set(row.id, row);
         offset = batch.nextOffset;
       } while (offset !== null && !controller.signal.aborted);
@@ -57,22 +71,24 @@ export default function NotificationMonitoring({ secretary = false }) {
       if (!controller.signal.aborted) setResult({ error: "Could not load notifications." });
     });
     return () => controller.abort();
-  }, [attempt, secretary]);
+  }, [attempt, punong, secretary]);
 
   const entries = result?.entries ?? [];
   const cases = [...new Map(entries.filter((row) => row.complaint_id && row.complaint?.reference_number)
     .map((row) => [row.complaint_id, row.complaint.reference_number]))];
-  const days = calendarRanges[filters.dateRange];
-  const today = calendar.format(new Date());
-  const cutoff = days ? calendar.format(new Date(Date.now() - (days - 1) * 86400000)) : null;
-  const term = query.trim().toLowerCase();
+  const selection = punong ? applied.filters : filters;
+  const formatDay = punong ? calendarKey : (date) => calendar.format(date);
+  const days = calendarRanges[selection.dateRange];
+  const today = formatDay(new Date());
+  const cutoff = days ? formatDay(new Date(Date.now() - (days - 1) * 86400000)) : null;
+  const term = (punong ? applied.query : query).trim().toLowerCase();
   const filtered = entries.filter((row) => {
     const date = new Date(row.created_at);
-    const day = cutoff && row.created_at && Number.isFinite(date.getTime()) ? calendar.format(date) : null;
+    const day = cutoff && row.created_at && Number.isFinite(date.getTime()) ? formatDay(date) : null;
     return (!cutoff || (day && day >= cutoff && day <= today))
-      && (filters.channel === "all" || row.channel === filters.channel)
-      && (filters.status === "all" || row.status === filters.status)
-      && (filters.caseId === "all" || row.complaint_id === filters.caseId)
+      && (selection.channel === "all" || row.channel === selection.channel)
+      && (selection.status === "all" || row.status === selection.status)
+      && (selection.caseId === "all" || row.complaint_id === selection.caseId)
       && (!term || [row.message, row.status, row.channel, row.complaint?.reference_number, ROLES[row.recipientRole]]
         .some((value) => value?.toLowerCase().includes(term)));
   });
@@ -86,16 +102,17 @@ export default function NotificationMonitoring({ secretary = false }) {
   const start = (currentPage - 1) * pageSize;
   const pageEnd = Math.min(start + pageSize, filtered.length);
 
-  const channels = secretary ? [...new Set(entries.map((row) => row.channel).filter(Boolean))].sort() : ["SMS"];
+  const channels = secretary || punong ? [...new Set(entries.map((row) => row.channel).filter(Boolean))].sort() : ["SMS"];
   const sentPct = counts.total ? Math.round(counts.sent * 100 / counts.total) : 0;
 
   return <StaffNotificationHistory
-    admin={!secretary}
-    canOpenCases={secretary}
+    admin={!secretary && !punong}
+    punong={punong}
+    canOpenCases={secretary || punong}
     query={query}
-    onQueryChange={(value) => { setQuery(value); setPage(1); }}
+    onQueryChange={(value) => { setQuery(value); if (!punong) setPage(1); }}
     filters={filters}
-    setFilters={(value) => { setFilters(value); setPage(1); }}
+    setFilters={(value) => { setFilters(value); if (!punong) setPage(1); }}
     channels={channels}
     cases={cases}
     counts={{ ...counts, sentPct }}
@@ -114,7 +131,13 @@ export default function NotificationMonitoring({ secretary = false }) {
     onPageSizeChange={(value) => { setPageSize(value); setPage(1); }}
     onPrevious={() => setPage((value) => value - 1)}
     onNext={() => setPage((value) => value + 1)}
-    onReset={() => { setQuery(""); setFilters(defaults); setPage(1); }}
-    onExport={() => exportCsv(filtered)}
+    onApply={() => { setApplied({ query, filters }); setPage(1); }}
+    onReset={() => {
+      setQuery("");
+      setFilters(defaults);
+      if (punong) setApplied({ query: "", filters: defaults });
+      setPage(1);
+    }}
+    onExport={() => exportCsv(filtered, punong)}
   />;
 }

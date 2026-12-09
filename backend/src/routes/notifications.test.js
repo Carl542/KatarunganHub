@@ -198,3 +198,57 @@ describe("Lupon personal notification history", () => {
     expect((await request(app).get("/notifications/secretary")).status).toBe(403);
   });
 });
+
+describe("Punong notification monitoring", () => {
+  const app = buildTestApp({ role: "punong" });
+  const rows = [
+    { id: "a", channel: "sms", status: "Submitted", recipient_id: "private-recipient-one",
+      message: "Hearing reminder +639175551234 https://private.example api_key=fixture-secret",
+      recipient: { role: "complainant", phone_number: "09175551234", full_name: "Private name" },
+      complaint_id: "case-a", complaint: { reference_number: "REF-001", notes: "Private case notes" } },
+    { id: "b", channel: "SMS", status: "CarrierSent", message: "Hearing reminder",
+      recipient: { role: "respondent", phone_number: "09175551235" }, complaint_id: "case-a" },
+    { id: "c", channel: "Email", status: "Delivered", message: null, complaint_id: null },
+    { id: "d", channel: "SMS", status: "Queued" },
+    { id: "e", channel: "SMS", status: "Failed" },
+  ];
+
+  beforeEach(() => mockSelect.mockReset());
+
+  it("preserves existing unlinked and mixed-channel scope, distinct recipients, and delivery evidence", async () => {
+    const range = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const lookup = { order: vi.fn(() => lookup), range };
+    mockSelect.mockReturnValue(lookup);
+    const res = await request(app).get("/notifications/punong?offset=250");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(range).toHaveBeenCalledWith(250, 499);
+    expect(mockSelect).toHaveBeenCalledWith(expect.stringContaining("complaint:complaints(reference_number)"));
+    expect(res.body.entries.map(({ id, status }) => [id, status])).toEqual([
+      ["a", "Sent"], ["b", "Sent"], ["c", "Unverified"], ["d", "Pending"], ["e", "Failed"],
+    ]);
+    expect(res.body.entries[0]).toMatchObject({
+      channel: "SMS", maskedContact: "\u2022\u2022\u2022\u2022 1234", recipientRole: "complainant",
+      message: "Hearing reminder [number hidden] [link hidden] [credential hidden]",
+      complaint: { reference_number: "REF-001" },
+    });
+    expect(res.body.entries[0].deliveryDetail).toContain("handset delivery are unconfirmed");
+    expect(res.body.entries[1].recipientRole).toBe("respondent");
+    expect(res.body.entries[2]).toMatchObject({ channel: "Email", message: "", complaint_id: null });
+    expect(res.text).not.toMatch(/fixture-secret|private-recipient|Private case notes|Private name|09175551234/);
+  });
+
+  it("masks the legacy route and rejects unauthorized roles and writes", async () => {
+    mockSelect.mockReturnValue({ order: () => Promise.resolve({ data: rows, error: null }) });
+    const legacy = await request(app).get("/notifications");
+    expect(legacy.body).toHaveLength(5);
+    expect(legacy.body[3].status).toBe("Queued");
+    expect(legacy.text).not.toMatch(/fixture-secret|private-recipient|639175551234/);
+    for (const role of ["admin", "secretary", "lupon", "complainant", "respondent"]) {
+      expect((await request(buildTestApp({ role })).get("/notifications/punong")).status).toBe(403);
+    }
+    for (const method of ["post", "patch", "delete"]) {
+      expect((await request(app)[method]("/notifications/punong")).status).toBe(404);
+    }
+  });
+});

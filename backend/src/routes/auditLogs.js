@@ -47,6 +47,26 @@ const secretaryActions = new Map([
   ["Documents", new Set(["Created document", "Approved document"])],
 ]);
 
+const punongActions = new Map([
+  ...secretaryActions,
+  ["Lupon Profiles", new Set(["Added Lupon profile", "Updated Lupon profile", "Removed Lupon profile"])],
+  ["User Accounts", new Set([
+    "Updated own contact number", "Reset user password", "Updated user account",
+    ...["admin", "punong", "secretary", "lupon", "complainant", "respondent"].map((role) => `Registered new ${role} account`),
+  ])],
+  ["Settings", new Set(["Updated settings", "Submitted test SMS", "Sent test SMS"])],
+]);
+const punongPageSize = 10;
+
+function punongDisplay(row) {
+  const actions = punongActions.get(row.module);
+  const action = typeof row.action === "string" ? safeActivity(row.action) : "";
+  return {
+    module: actions ? row.module : "Other",
+    activity: actions?.has(action) ? action : "Activity details unavailable",
+  };
+}
+
 const pageSize = 25;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -132,6 +152,60 @@ async function secretaryAudit(req, res, legacy = false) {
     actors: [...actors].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) });
 }
 
+router.get("/punong", requireAuth, requireRole("punong"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { search = "", module = "", from = "", to = "", page = "1" } = req.query;
+  if ([search, module, from, to, page].some((value) => typeof value !== "string")) {
+    return res.status(400).json({ error: "Invalid audit log filters." });
+  }
+
+  const start = from ? manilaMidnight(from) : -Infinity;
+  const end = to ? manilaMidnight(to) : Infinity;
+  const pageNumber = Number(page);
+  if (search.length > 160 || (module && module !== "Other" && !punongActions.has(module)) ||
+      Number.isNaN(start) || Number.isNaN(end) || start > end ||
+      !/^\d+$/.test(page) || pageNumber < 1 || !Number.isSafeInteger(pageNumber * punongPageSize)) {
+    return res.status(400).json({ error: "Invalid audit log filters." });
+  }
+
+  const keyword = search.trim().toLowerCase();
+  const entries = [];
+  const modules = new Set();
+  const first = (pageNumber - 1) * punongPageSize;
+  let total = 0;
+
+  for (let offset = 0; ; offset += batchSize) {
+    const { data, error } = await getSupabaseClient().from("audit_logs").select(fields)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(offset, offset + batchSize - 1);
+    if (error) {
+      console.error("Punong audit log query failed", { code: error.code });
+      return res.status(500).json({ error: "Could not load audit logs." });
+    }
+
+    for (const row of data) {
+      const display = punongDisplay(row);
+      const actorName = row.actor?.full_name ?? null;
+      const caseReference = row.complaint?.reference_number ?? null;
+      const timestamp = Date.parse(row.created_at);
+      modules.add(display.module);
+      if ((module && display.module !== module) ||
+          (from && !(timestamp >= start)) || (to && !(timestamp < end + 86_400_000)) ||
+          (keyword && ![actorName, display.activity, display.module, caseReference].some((value) =>
+            value?.toLowerCase().includes(keyword)))) continue;
+      if (total >= first && entries.length < punongPageSize) {
+        entries.push({ id: row.id, timestamp: row.created_at, actorName, ...display,
+          caseId: caseReference ? row.complaint_id : null, caseReference });
+      }
+      total += 1;
+    }
+    if (data.length < batchSize) break;
+  }
+
+  return res.json({ entries, total, pageSize: punongPageSize, modules: [...modules].sort() });
+});
+
 router.get("/secretary", requireAuth, requireRole("secretary"), (req, res) => secretaryAudit(req, res));
 
 
@@ -145,6 +219,18 @@ router.get("/", requireAuth, requireRole("admin", "punong", "secretary"), async 
   }
 
   const { data, error } = await query.order("created_at", { ascending: false });
+  if (req.user.role === "punong") {
+    res.set("Cache-Control", "no-store");
+    if (error) return res.status(500).json({ error: "Could not load audit logs." });
+    // Existing case-level callers rely on the legacy response shape.
+    return res.json(data.map((row) => {
+      const { activity, module } = punongDisplay(row);
+      const { id, actor_id, complaint_id, created_at, actor, complaint } = row;
+      return { id, actor_id, complaint_id, created_at, action: activity, module,
+        actor: actor ? { full_name: actor.full_name } : null,
+        complaint: complaint ? { reference_number: complaint.reference_number } : null };
+    }));
+  }
   if (error) return res.status(500).json({ error: error.message });
   res.json(data.map((entry) => ({ ...entry, action: safeActivity(entry.action) })));
 });

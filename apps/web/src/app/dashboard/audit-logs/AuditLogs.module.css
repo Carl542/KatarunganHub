@@ -208,3 +208,36 @@
 @media (max-width: 850px) {
   .secretaryFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.punongFilters {
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+}
+
+.punongDialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.punongClose {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  padding: 0;
+  color: var(--color-navy, #0d2554);
+}
+
+.punongClose svg { width: 20px; height: 20px; }
+.punongClose:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@media (max-width: 850px) {
+  .punongFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 480px) {
+  .punongFilters { grid-template-columns: minmax(0, 1fr); }
+}

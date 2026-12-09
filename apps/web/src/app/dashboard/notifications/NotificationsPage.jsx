@@ -24,8 +24,36 @@ const STATUS_DISPLAY = {
 const DEFAULT_FILTERS = { dateRange: "all", channel: "all", status: "all", caseId: "all" };
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
+function notificationRows(payload) {
+  if (!Array.isArray(payload) || payload.some((row) =>
+    !row || (typeof row.id !== "string" && !Number.isSafeInteger(row.id)))) {
+    throw new Error("Invalid notification history response.");
+  }
+
+  return payload.map((row) => {
+    const caseId = typeof row.complaint_id === "string" ? row.complaint_id : null;
+    const reference = caseId && typeof row.complaint?.reference_number === "string"
+      ? row.complaint.reference_number : null;
+    return {
+      id: row.id,
+      message: typeof row.message === "string" ? row.message : "",
+      channel: typeof row.channel === "string" ? row.channel : "",
+      status: typeof row.status === "string" ? row.status : "",
+      created_at: typeof row.created_at === "string" && Number.isFinite(Date.parse(row.created_at))
+        ? row.created_at : null,
+      complaint_id: caseId,
+      complaint: reference ? { reference_number: reference } : null,
+    };
+  });
+}
+
+function statusLabel(status) {
+  return Object.hasOwn(STATUS_DISPLAY, status) ? STATUS_DISPLAY[status] : status;
+}
+
 function withinDateRange(dateStr, range) {
   if (range === "all") return true;
+  if (!dateStr) return false;
   const date = new Date(dateStr);
   const now = new Date();
   const days = range === "today" ? 1 : range === "7days" ? 7 : 30;
@@ -83,15 +111,27 @@ function RoleNotifications({ profile }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch("/notifications")
-      .then(setNotifications)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+    const controller = new AbortController();
+    apiFetch("/notifications", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    })
+      .then(notificationRows)
+      .then((rows) => { if (!controller.signal.aborted) setNotifications(rows); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [attempt]);
+
+  function retry() {
+    setError(false);
+    setLoading(true);
+    setAttempt((previous) => previous + 1);
+  }
 
   const channels = useMemo(() => [...new Set(notifications.map((n) => n.channel).filter(Boolean))], [notifications]);
   const cases = useMemo(() => {
@@ -137,10 +177,10 @@ function RoleNotifications({ profile }) {
     const rows = [
       ["Date", "Message", "Channel", "Status", "Case"],
       ...filtered.map((n) => [
-        new Date(n.created_at).toLocaleString("en-PH"),
+        n.created_at ? new Date(n.created_at).toLocaleString("en-PH") : "",
         n.message,
         n.channel,
-        STATUS_DISPLAY[n.status] || n.status,
+        statusLabel(n.status),
         n.complaint?.reference_number || "",
       ]),
     ];
@@ -181,13 +221,18 @@ function RoleNotifications({ profile }) {
     return (
       <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-3">
         <Icon name="refresh-cw" className="w-6 h-6 animate-spin text-blue-600" />
-        <p className="text-sm font-medium">Loading notifications…</p>
+        <p role="status" className="text-sm font-medium">Loading notifications…</p>
       </div>
     );
   }
 
   if (error) {
-    return <p className="text-rose-600 bg-rose-50 border border-rose-200 rounded-md p-4 text-sm font-medium">{error}</p>;
+    return (
+      <div className="text-rose-600 bg-rose-50 border border-rose-200 rounded-md p-4 text-sm font-medium">
+        <p role="alert">Could not load notifications.</p>
+        <button type="button" className="admin-button admin-button-secondary mt-2" onClick={retry}>Retry</button>
+      </div>
+    );
   }
 
   // CITIZEN INBOX DESIGN MATCHING REFERENCE MOCKUP (FULL WIDTH)
@@ -311,7 +356,13 @@ function RoleNotifications({ profile }) {
     );
   }
 
-  // ADMIN / STAFF SMS TELEMETRY DASHBOARD VIEW
+  const total = notifications.length;
+  const sent = notifications.filter((notification) => notification.status === "Sent").length;
+  const pending = notifications.filter((notification) => notification.status === "Queued").length;
+  const failed = notifications.filter((notification) => notification.status === "Failed").length;
+  const sentPct = total ? Math.round(sent * 100 / total) : 0;
+
+  // Staff delivery history
   return (
     <div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
@@ -445,13 +496,13 @@ function RoleNotifications({ profile }) {
                   {pageRows.map((n) => (
                     <tr key={n.id} className="border-t border-border hover:bg-muted/60 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap text-foreground-muted">
-                        {new Date(n.created_at).toLocaleString("en-PH", {
+                        {n.created_at ? new Date(n.created_at).toLocaleString("en-PH", {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
                           hour: "numeric",
                           minute: "2-digit",
-                        })}
+                        }) : "Not recorded"}
                       </td>
                       <td className="px-4 py-3">{n.message}</td>
                       <td className="px-4 py-3">
@@ -461,8 +512,8 @@ function RoleNotifications({ profile }) {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`stamp ${STATUS_COLOR[n.status] || "text-foreground-muted"}`}>
-                          {STATUS_DISPLAY[n.status] || n.status}
+                        <span className={`stamp ${Object.hasOwn(STATUS_COLOR, n.status) ? STATUS_COLOR[n.status] : "text-foreground-muted"}`}>
+                          {statusLabel(n.status)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
